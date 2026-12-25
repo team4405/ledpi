@@ -1,3 +1,4 @@
 # What the tests need. The simulator and the engine need nothing installed.
+-r requirements.txt
 playwright==1.66.0
 greenlet==3.5.6

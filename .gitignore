@@ -1,3 +1,4 @@
 .venv/
+.venv-2027/
 __pycache__/
 .DS_Store

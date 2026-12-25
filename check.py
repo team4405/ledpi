@@ -10,16 +10,9 @@ problem it finds. The same command runs on every pull request. It has nothing to
 import argparse
 import sys
 
-# The oldest Python that can run the engine.
-OLDEST_PYTHON = (3, 10)
+from led_pi.needs import check_python
 
-if sys.version_info < OLDEST_PYTHON:
-    sys.exit(
-        "The check needs Python {}.{} or newer. This is Python {}.{}.\n"
-        "Get a newer one from https://www.python.org/downloads/ and try again.".format(
-            *OLDEST_PYTHON, *sys.version_info[:2]
-        )
-    )
+check_python()
 
 import os
 from pathlib import Path

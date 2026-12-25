@@ -1,0 +1,11 @@
+# The 2027 NetworkTables, for one test. It acts as a robot with the 2027 control system.
+# It can't share a private folder with requirements.txt, so it goes in .venv-2027.
+pyntcore==2027.1.0b1
+protobuf==7.37.1
+robotpy-native-datalog==2027.1.0b1
+robotpy-native-ntcore==2027.1.0b1
+robotpy-native-wpinet==2027.1.0b1
+robotpy-native-wpiutil==2027.1.0b1
+robotpy-wpilog==2027.1.0b1
+robotpy-wpinet==2027.1.0b1
+robotpy-wpiutil==2027.1.0b1

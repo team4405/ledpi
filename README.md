@@ -119,7 +119,7 @@ One command says if the season is safe to use. Run it before you hand in a chang
 
 It draws every pattern for both alliances, and for when the alliance isn't known yet. It takes a few seconds, and it lists everything it finds:
 
-- **A problem** has to be fixed. A mode has no pattern, a pattern has no mode, a mode's name is repeated or doesn't work in Java, or a pattern crashes, never ends or flashes too fast.
+- **A problem** has to be fixed. A mode has no pattern, a pattern has no mode, a mode's name is repeated or doesn't work in Java, a pattern crashes, never ends or flashes too fast, or the settings have a mistake.
 - **A warning** is something to know. The current limit dims the pattern, so it looks darker on the robot.
 
 Each one names the file, the line if there is one, and what to do. The same command runs on every pull request, and the log of that check lists every problem.
@@ -130,9 +130,92 @@ It draws the first 30 seconds of each pattern, and 5 more seconds from an hour l
 - fast flashing in a pattern that reads the computer's own clock. Use `time` instead;
 - very dim blinking, because a change under 10% of the brightest an LED may be doesn't count as a flash.
 
+## Try the LEDs on a laptop
+
+You can run the same program as the LED Pi on your laptop, with no robot and no strip. A **pretend robot** sends the modes, and a **pretend strip** in the terminal shows the colors.
+
+You need Python 3.10 or newer. Set up once, with internet. This makes a private folder for the package that talks to the robot.
+
+On Mac or Linux:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+On Windows, in Command Prompt:
+
+```bat
+py -m venv .venv
+.venv\Scripts\activate
+python -m pip install -r requirements.txt
+```
+
+After that, you don't need internet:
+
+1. Open a terminal in the repo's folder. Run the `activate` line again if this is a new terminal.
+2. Start the pretend robot:
+
+   ```sh
+   python pretend_robot.py
+   ```
+
+3. Open a second terminal, run the `activate` line there too, and start the LEDs:
+
+   ```sh
+   python run_leds.py --pretend-strip --robot 127.0.0.1
+   ```
+
+4. In the first terminal, type a mode's number or name, such as `READY`, and press Enter. Type `red` or `blue` to change the alliance. Watch the strip in the second terminal.
+5. Type `quit` in the first terminal. The strip shows the slow white pulse for no connection. Start the pretend robot again, and the LEDs connect by themselves.
+
+To stop either one, press Ctrl+C. After you change a file, start `run_leds.py` again.
+
+| Option | What it does |
+| --- | --- |
+| `python run_leds.py --pretend-strip` | Draws the strip in the terminal, in place of [the real one](#the-real-strip) |
+| `python run_leds.py --robot ADDRESS` | Connects to this address, not the one in `season/settings.py` |
+| `python run_leds.py --section-test` | Shows each section in its own color. It needs no robot |
+| `python pretend_robot.py --share` | Lets a real LED Pi on the same network connect to your laptop |
+
+### What the LED Pi does
+
+- **It draws 50 frames per second.** If a pattern needs longer, the strip keeps the last frame until the next one is ready, and the log says that the pattern is slow.
+- **It never waits for the robot.** It keeps trying to connect. If the robot stops, the no connection pattern shows at once. If the network fails without a word, that takes about a second.
+- **It never shows an old mode as if it were new.** After it connects again, no connection stays until the robot sends a mode.
+- **A pattern can't stop it.** Patterns run in a Python of their own. If one never ends, the strip shows the fallback, and that Python is started again after 5 seconds. If the robot has asked for another mode by then, it takes only 1 second. The same happens at once if a pattern makes Python stop, or if the patterns use more than 256 MB of memory (only the LED Pi and other Linux computers limit the memory). Programs that a pattern started end with it, except on Windows.
+- **It goes dark when you stop it.**
+
+It writes every problem in the terminal, with the pattern's name. For a crash, it also gives the line. If the same thing keeps happening, it writes that again only the 10th time, the 100th time and so on. [Check your season](#check-your-season) to find the line of a pattern that never ends.
+
+### The settings
+
+`season/settings.py` has the robot's address, the pin that sends the colors to the strip, the kind of chip in its LEDs, and its color order. Brightness isn't here, because only [the limits](#the-limits) decide it. Ask a mentor before you change a setting.
+
+### The real strip
+
+Without `--pretend-strip`, the program uses the real strip. It needs the package in `requirements-led-pi.txt`, which is only for the LED Pi. The program has to start as root (`sudo .venv/bin/python run_leds.py`), and the LED Pi's analog audio has to be off, because the strip uses the same hardware.
+
+As soon as the strip has started, the program becomes the ordinary user who owns the repo's folder. So patterns never run as root. The mode list, the layout and the settings are read before that.
+
+It works on most versions of the Raspberry Pi 4 Model B, and not on a Raspberry Pi 5. If the package doesn't know the board, the program says so. `led_pi/real_strip.py` is the only file that uses the strip's hardware. The tests use a pretend package in its place, so only the bench test shows that a real strip works.
+
+### What the robot sends
+
+The robot is the NetworkTables server, and the LED Pi is a client. The robot code publishes three topics. Each one is a string.
+
+| Topic | Value |
+| --- | --- |
+| `/LEDs/mode` | A name from `season/modes.py`, such as `READY`, with the same capital letters |
+| `/LEDs/alliance` | `red` or `blue`, in small letters. Send `unknown` until the robot knows its alliance |
+| `/LEDs/modeListVersion` | The version of the robot's copy of the mode list |
+
+The names are also in `led_pi/topics.py`. Change them in both places.
+
 ## Run the tests
 
-You need Python 3.11 or newer. Set up once. This makes a private folder for the test tools, so nothing else on your computer changes except a browser that the tests use.
+You need Python 3.12 or newer. Set up once. This makes two private folders for the test tools, so nothing else on your computer changes except a browser that the tests use. The second folder is for one test, which acts as a robot with the 2027 control system. Without it, that test is skipped on your computer. It always runs on a pull request.
 
 On Mac or Linux:
 
@@ -141,6 +224,8 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 python -m playwright install chromium
+python -m venv .venv-2027
+.venv-2027/bin/python -m pip install -r requirements-2027.txt
 ```
 
 On Windows, in Command Prompt:
@@ -150,6 +235,8 @@ py -m venv .venv
 .venv\Scripts\activate
 python -m pip install -r requirements-dev.txt
 python -m playwright install chromium
+python -m venv .venv-2027
+.venv-2027\Scripts\python -m pip install -r requirements-2027.txt
 ```
 
 Then run every test with one command:
@@ -164,12 +251,15 @@ In a new terminal, run the `activate` line again first. The same tests run on ev
 
 | Folder | What is in it |
 | --- | --- |
-| `season/` | The mode list, the layout and the patterns. This is the part students edit |
+| `season/` | The mode list, the layout, the patterns and the LED Pi's settings. This is the part students edit |
 | `engine/` | The shared code that turns a mode into LED colors, and the limits |
 | `simulator/` | The web page |
 | `simulate.py` | The command that opens the simulator |
 | `check.py` | The command that checks the season |
 | `season_check/` | How the check works |
+| `run_leds.py` | The program that runs the LEDs, on the LED Pi or on a laptop |
+| `led_pi/` | How that program works |
+| `pretend_robot.py` | The command that acts as the robot |
 | `tests/` | The tests |
 | `docs/` | Why we made our main choices |
 

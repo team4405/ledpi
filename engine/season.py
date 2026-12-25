@@ -84,7 +84,7 @@ def _read_list(path, name, owner, find_mistakes):
     """Return one list from a file, and a Mistake that explains everything wrong with it."""
     items = None
     try:
-        found = _run(path).get(name)
+        found = run_file(path).get(name)
         if not isinstance(found, list):
             raise Mistake(f"This file needs a list named {name}.")
         items = found
@@ -137,7 +137,7 @@ def load_pattern(folder, mode):
 
 
 def _find_draw(path):
-    draw = _run(path).get("draw")
+    draw = run_file(path).get("draw")
     try:
         signature(draw).bind("strip", "alliance", "time")
     except (TypeError, ValueError):
@@ -148,7 +148,7 @@ def _find_draw(path):
     return draw
 
 
-def _run(path):
+def run_file(path):
     """Run one Python file and return the names it defines."""
     names = {"__name__": path.stem}
     # "utf-8-sig" also reads a file that starts with an invisible mark, as some Windows

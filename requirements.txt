@@ -1,0 +1,8 @@
+# What the LED Pi program and the pretend robot need. The simulator, the engine and
+# check.py need nothing installed.
+pyntcore==2026.2.2
+robotpy-native-ntcore==2026.2.2
+robotpy-native-wpinet==2026.2.2
+robotpy-native-wpiutil==2026.2.2
+robotpy-wpinet==2026.2.2
+robotpy-wpiutil==2026.2.2

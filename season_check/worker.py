@@ -10,8 +10,9 @@ import site
 import traceback
 from pathlib import Path
 
-from engine import Engine, Season
+from engine import Engine, Mistake, Season
 from engine.season import Pattern, read_layout, read_modes
+from led_pi.settings import load_settings
 from season_check.flashing import count_flashes
 from season_check.watch import Watch
 
@@ -40,6 +41,17 @@ def layout(watch, season):
         sections, mistake = read_layout(season)
     items = sections and [{"name": part["name"], "leds": part["leds"]} for part in sections]
     return {"items": items, "mistake": mistake and str(mistake)}
+
+
+def settings(watch, season):
+    """Read the settings. The check needs only what is wrong with them."""
+    mistake = None
+    with watch:
+        try:
+            load_settings(season)
+        except Mistake as problem:
+            mistake = str(problem)
+    return {"items": None, "mistake": mistake}
 
 
 class WatchedPattern(Pattern):
@@ -119,7 +131,13 @@ def moments(second):
     return [float(second)] + [second + (n + uneven.random()) / MOMENTS for n in range(1, MOMENTS)]
 
 
-TASKS = {"modes": modes, "layout": layout, "pattern": pattern, "built_in": built_in}
+TASKS = {
+    "modes": modes,
+    "layout": layout,
+    "settings": settings,
+    "pattern": pattern,
+    "built_in": built_in,
+}
 
 if __name__ == "__main__":
     folder = Path.cwd()  # A pattern can change it.

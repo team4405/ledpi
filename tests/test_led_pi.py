@@ -1,0 +1,674 @@
+"""Tests for the LED Pi program. A pretend robot sends it real NetworkTables messages.
+
+Each test checks what a pretend strip shows. Colors are half of what the pattern asks for,
+because of the brightness limit.
+"""
+
+import os
+import signal
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from time import monotonic, sleep
+from unittest import mock
+
+from led_pi.board import explain_unknown_board
+from led_pi.root import stop_being_root
+from tests.leds import ALLIANCE, DRAW, GREEN, LAYOUT, REPO, SECONDS, Command, LedPiTest, Leds
+
+RED, BLUE = (127, 0, 0), (0, 0, 127)
+UNKNOWN_ALLIANCE = (32, 32, 32)
+
+
+class RobotTest(LedPiTest):
+    def test_the_strip_follows_the_mode_and_the_alliance(self):
+        self.write_patterns(TELEOP=ALLIANCE, READY=GREEN)
+        leds, robot = self.start_leds(), self.start_robot()
+
+        robot.type("TELEOP")
+        leds.wait_for_color(*UNKNOWN_ALLIANCE)
+        robot.type("red")
+        leds.wait_for_color(*RED)
+        robot.type("blue")
+        leds.wait_for_color(*BLUE)
+        robot.type("unknown")
+        leds.wait_for_color(*UNKNOWN_ALLIANCE)
+        robot.type("2")  # The number in the robot's list, for READY.
+        leds.wait_for_color(0, 127, 0)
+
+    def test_no_connection_shows_until_the_robot_sends_a_mode(self):
+        self.write_patterns(READY=GREEN)
+        leds = self.start_leds()
+        leds.wait_for_no_connection()  # There is no robot yet.
+
+        robot = self.start_robot()
+        leds.wait_for_text("Connected to the robot")
+        robot.type("red")
+        leds.wait_for_no_connection()  # The robot is there, but it hasn't sent a mode.
+
+        robot.type("READY")
+        leds.wait_for_color(0, 127, 0)
+
+    def test_no_connection_shows_when_the_robot_goes_away_and_then_it_connects_again(self):
+        self.write_patterns(READY=GREEN)
+        leds, robot = self.start_leds(), self.start_robot()
+        robot.type("READY")
+        leds.wait_for_color(0, 127, 0)
+
+        for _ in range(2):
+            robot.kill()
+            leds.wait_for_no_connection()
+
+            robot = self.start_robot()
+            leds.wait_for_no_connection()  # The old mode doesn't come back by itself.
+            robot.type("READY")  # The same mode as before.
+            leds.wait_for_color(0, 127, 0)
+
+    @unittest.skipUnless(hasattr(signal, "SIGSTOP"), "Windows can't freeze a program.")
+    def test_no_connection_shows_when_the_robot_goes_silent(self):
+        self.write_patterns(READY=GREEN)
+        leds, robot = self.start_leds(), self.start_robot()
+        robot.type("READY")
+        leds.wait_for_color(0, 127, 0)
+
+        # Nothing closes the connection, as when the network fails.
+        robot.signal(signal.SIGSTOP)
+        leds.wait_for_no_connection()
+
+        robot.signal(signal.SIGCONT)
+        leds.wait_for_color(0, 127, 0)
+
+    def test_the_strip_shows_a_mode_that_is_not_in_the_mode_list(self):
+        self.write_patterns(READY=GREEN)
+        leds, robot = self.start_leds(), self.start_robot()
+
+        robot.type("REDY")
+
+        purple_and_yellow = {(64, 0, 127), (127, 100, 0)}
+        leds.wait_for("the unknown mode", lambda lines: purple_and_yellow in leds.frames())
+
+    def test_it_records_the_version_of_the_mode_list(self):
+        self.write_patterns(READY=GREEN)
+        leds, robot = self.start_leds(), self.start_robot()
+
+        leds.wait_for_text("The robot's mode list is version 'pretend'.")
+        robot.kill()
+        leds.wait_for_text("The connection to the robot dropped.")
+
+
+class Robot2027Test(LedPiTest):
+    def test_it_works_with_a_robot_that_uses_the_2027_networktables(self):
+        folder = "Scripts/python.exe" if os.name == "nt" else "bin/python"
+        python = REPO / ".venv-2027" / folder
+        if not python.exists():
+            message = "The 2027 NetworkTables isn't set up. README.md says how, under 'Run the tests'."
+            if os.environ.get("CI"):  # GitHub sets this. A pull request must run this test.
+                self.fail(message)
+            self.skipTest(message)
+        self.write_patterns(TELEOP=ALLIANCE, AUTO=ALLIANCE)
+        leds = self.start_leds()
+
+        for mode, alliance, color in [("TELEOP", "blue", BLUE), ("AUTO", "red", RED)]:
+            robot = Command(
+                self, REPO / "tests" / "robot_2027.py", self.port, mode, alliance,
+                python=python,
+            )
+            robot.wait_for_text("NetworkTables 2027.")
+            leds.wait_for_color(*color)
+            robot.kill()
+            leds.wait_for_no_connection()
+
+
+class BrokenPatternBase(LedPiTest):
+    """The strip shows the fallback, which is the alliance color, and the rest still works."""
+
+    def start(self, **patterns):
+        self.write_patterns(READY=GREEN, **patterns)
+        self.leds, self.robot = self.start_leds(), self.start_robot()
+        self.robot.type("red")
+
+    def switch_to(self, mode, *color):
+        self.robot.type(mode)
+        self.leds.wait_for_color(*color)
+
+
+class BrokenPatternTest(BrokenPatternBase):
+    def test_a_crash_is_recorded_and_the_other_modes_still_work(self):
+        self.start(AIMING=f"{DRAW}    oops\n")
+
+        self.switch_to("AIMING", *RED)
+        self.leds.wait_for_text("The AIMING pattern has a mistake on line 2 of aiming.py.")
+        self.leds.wait_for_text("Python doesn't know the name 'oops'.")
+        self.switch_to("READY", 0, 127, 0)
+
+    def test_the_same_crash_is_recorded_less_and_less_often(self):
+        self.start(AIMING=f"{DRAW}    oops\n")
+
+        for _ in range(12):
+            self.switch_to("AIMING", *RED)
+            self.switch_to("READY", 0, 127, 0)
+
+        self.assertEqual(self.leds.count("on line 2 of aiming.py"), 2)
+        self.assertEqual(self.leds.count("This has now happened 10 times."), 1)
+
+    def test_a_pattern_that_never_ends_does_not_stop_the_leds(self):
+        self.start(AIMING=f"{DRAW}    while True:\n        pass\n", AUTO=ALLIANCE)
+
+        self.switch_to("AIMING", *RED)
+        self.robot.type("blue")
+        self.leds.wait_for_color(*BLUE)
+        self.leds.wait_for_text("The AIMING pattern took too long.")
+        self.robot.kill()
+        self.leds.wait_for_no_connection()
+
+        self.robot = self.start_robot()
+        self.robot.type("red")
+        self.switch_to("AIMING", *RED)
+        self.switch_to("READY", 0, 127, 0)
+
+    def test_the_last_mode_comes_back_after_a_pattern_that_never_ends(self):
+        self.start(
+            MOVING=f"{DRAW}    strip.fill((0, 100 + time * 10 % 100, 0))\n",
+            LOADING="while True:\n    pass\n",
+            C_CODE=f"{DRAW}    sum(range(10**13))\n",
+        )
+
+        def wait_until_it_moves(start):
+            """Wait for two shades of green. Return where the first one is."""
+
+            def greens(lines):
+                frames = self.leds.frames()[start:]
+                places = [n for n, frame in enumerate(frames) if len(frame) == 1 and is_green(*frame)]
+                return len(places) > 1 and [start + places[0]]
+
+            return self.leds.wait_for("a moving green", greens)[0]
+
+        def is_green(color):
+            red, green, blue = color
+            return green and not red and not blue
+
+        self.robot.type("MOVING")
+        wait_until_it_moves(0)
+        for mode in ["LOADING", "C_CODE"]:
+            with self.subTest(mode=mode):
+                self.switch_to(mode, *RED)
+                start = len(self.leds.frames())
+                self.robot.type("MOVING")
+                # The last green comes back first. It moves again when the patterns do.
+                green = wait_until_it_moves(start)
+                self.leds.wait_for_text(f"The {mode} pattern took too long.")
+                self.assertNotIn({RED}, self.leds.frames()[green:])
+
+    def test_a_pattern_that_stops_python_does_not_stop_the_leds(self):
+        self.start(AIMING=f"{DRAW}    import os\n    os._exit(0)\n")
+
+        self.switch_to("AIMING", *RED)
+        self.leds.wait_for_text("The AIMING pattern made Python stop.")
+        self.switch_to("READY", 0, 127, 0)
+
+    def test_a_pattern_that_gets_stuck_later_shows_the_fallback_until_the_mode_changes(self):
+        self.start(
+            AIMING="frames = []\n"
+            f"{DRAW}    frames.append(time)\n    strip.fill((0, 0, 100))\n"
+            "    while len(frames) > 25:\n        pass\n"
+        )
+
+        self.switch_to("AIMING", 0, 0, 50)
+        self.leds.wait_for_color(*RED)
+        self.leds.wait_for_text("The AIMING pattern took too long.")
+        self.assertEqual(self.leds.frames()[-1], {RED})
+        self.switch_to("READY", 0, 127, 0)
+        self.switch_to("AIMING", 0, 0, 50)
+
+    def test_a_slow_pattern_still_shows(self):
+        slow = f"from time import sleep\n{DRAW}    sleep(0.3)\n    strip.fill((0, 0, 100))\n"
+        self.start(AIMING=slow)
+
+        self.switch_to("AIMING", 0, 0, 50)
+        self.leds.wait_for_text("The AIMING pattern is slow.")
+        self.assertEqual(self.leds.frames()[-1], {(0, 0, 50)})
+        self.switch_to("READY", 0, 127, 0)
+        self.assertEqual(self.leds.count("took too long"), 0)
+
+    def test_what_a_pattern_prints_or_reads_changes_nothing(self):
+        self.start(AIMING=f"{DRAW}    print('Hello')\n    strip.fill((0, 0, 100))\n    input()\n")
+
+        self.switch_to("AIMING", *RED)  # There is nothing to read, so it crashes.
+        self.switch_to("READY", 0, 127, 0)
+        self.assertEqual(self.leds.count("Hello"), 0)
+
+
+@unittest.skipIf(os.name == "nt", "This needs programs that only Mac and Linux have.")
+class PatternProcessTest(BrokenPatternBase):
+    """A pattern can start programs, and the Python that draws the patterns can fail."""
+
+    def start_with_a_child(self, code):
+        """Start with a pattern that starts a child, writes down its number and never ends."""
+        number = self.repo / "child.txt"
+        self.start(
+            AIMING="import os, subprocess, time as clock\n"
+            f"{DRAW}"
+            f"{code}"
+            f"    with open({str(number)!r} + '.new', 'w') as file:\n"
+            "        file.write(str(child))\n"
+            f"    os.replace({str(number)!r} + '.new', {str(number)!r})\n"
+            "    while True:\n"
+            "        clock.sleep(0.01)\n"
+        )
+        self.switch_to("AIMING", *RED)
+        self.wait_until("the child", number.exists)
+        child = int(number.read_text())
+        self.addCleanup(self.end, child)
+        return child
+
+    def wait_until(self, what, is_true):
+        end = monotonic() + SECONDS
+        while not is_true():
+            if monotonic() > end:
+                self.fail(f"Never saw {what}.")
+            sleep(0.05)
+
+    def is_running(self, process):
+        try:
+            os.kill(process, 0)
+        except ProcessLookupError:
+            return False
+        return True
+
+    def end(self, process):
+        if self.is_running(process):
+            os.kill(process, signal.SIGKILL)
+
+    FORK = "    child = os.fork()\n    if not child:\n        clock.sleep(600)\n"
+    SLEEP = "    child = subprocess.Popen(['sleep', '600']).pid\n"
+    # This one leaves our group, and also keeps every file that the worker has open.
+    ESCAPE = (
+        "    for file in range(3, 30):\n"
+        "        try:\n"
+        "            os.set_inheritable(file, True)\n"
+        "        except OSError:\n"
+        "            pass\n"
+        "    child = subprocess.Popen(\n"
+        "        ['sleep', '600'], close_fds=False, start_new_session=True\n"
+        "    ).pid\n"
+    )
+
+    def test_what_a_pattern_started_ends_with_it(self):
+        for name, code in [("fork", self.FORK), ("sleep", self.SLEEP)]:
+            with self.subTest(child=name):
+                child = self.start_with_a_child(code)
+
+                self.switch_to("READY", 0, 127, 0)
+                self.leds.wait_for_text("The AIMING pattern took too long.")
+                self.wait_until("the end of the child", lambda: not self.is_running(child))
+                self.robot.kill()
+                self.leds.wait_for_no_connection()
+                self.leds.stop()
+
+    def test_what_a_pattern_started_ends_when_the_program_stops(self):
+        for name, end in [("stops", signal.SIGTERM), ("is killed", signal.SIGKILL)]:
+            with self.subTest(program=name):
+                child = self.start_with_a_child(self.SLEEP)
+
+                self.leds.signal(end)
+                self.leds.wait_until_stopped()
+
+                self.wait_until("the end of the child", lambda: not self.is_running(child))
+                self.robot.kill()
+
+    def test_a_program_that_gets_away_does_not_stop_the_leds(self):
+        child = self.start_with_a_child(self.ESCAPE)
+
+        self.switch_to("READY", 0, 127, 0)
+        self.leds.wait_for_text("The AIMING pattern took too long.")
+        self.robot.kill()
+        self.leds.wait_for_no_connection()
+        self.assertTrue(self.is_running(child))  # Only the program's own group is ended.
+        self.assertEqual(self.leds.stop(), 0)
+        self.assertEqual(self.leds.frames()[-1], {(0, 0, 0)})
+
+    def test_a_pattern_that_forks_and_goes_on_still_draws(self):
+        self.start(
+            AIMING="import os\nforked = []\n"
+            f"{DRAW}    if not forked:\n        forked.append(os.fork())\n"
+            "    strip.fill((0, 0, 100) if forked[0] else (100, 0, 0))\n"
+        )
+
+        self.switch_to("AIMING", 0, 0, 50)
+        self.switch_to("READY", 0, 127, 0)
+        self.assertNotIn({(50, 0, 0)}, self.leds.frames())
+
+    def make_python(self, text):
+        """Put a program in place of the Python that draws the patterns, in one step."""
+        python = self.repo / "python"
+        new = self.repo / "python.new"
+        new.write_text(f"#!/bin/sh\n{text}\n", encoding="utf-8")
+        new.chmod(0o755)
+        new.replace(python)
+        return python
+
+    REAL = f'exec "{sys.executable}" "$@"'
+
+    def test_it_tries_again_when_the_patterns_cannot_start(self):
+        self.write_patterns(READY=GREEN)
+        self.robot = self.start_robot()
+        self.robot.type("READY")
+        self.leds = self.start_leds_with(self.repo / "python")  # This file isn't there yet.
+
+        self.leds.wait_for_color(*UNKNOWN_ALLIANCE)
+        self.leds.wait_for_text("The Python that draws the patterns didn't start.")
+        self.make_python(self.REAL)
+        self.leds.wait_for_color(0, 127, 0)
+
+    def test_a_failed_start_blames_no_pattern(self):
+        moving = f"{DRAW}    strip.fill((0, 100 + time * 10 % 100, 0))\n"
+        self.write_patterns(READY=moving, AIMING=f"import os\n{DRAW}    os._exit(0)\n")
+        self.robot = self.start_robot()
+        self.robot.type("red")
+        self.leds = self.start_leds_with(self.make_python(self.REAL))
+        self.robot.type("READY")
+        self.wait_for_green(0)
+
+        self.make_python("exit 1")
+        self.switch_to("AIMING", *RED)
+        self.leds.wait_for_text("The AIMING pattern made Python stop.")
+        self.robot.type("READY")
+        self.leds.wait_for_text("The Python that draws the patterns didn't start.")
+        self.leds.wait_for_color(*RED)  # An old frame of READY would look as if it still moves.
+        self.make_python(self.REAL)
+
+        start = len(self.leds.frames())
+        self.wait_for_green(start)
+        self.assertNotIn({RED}, self.leds.frames()[start:])
+
+    def test_no_connection_still_moves_while_the_patterns_cannot_start(self):
+        self.write_patterns(AIMING=f"import os\n{DRAW}    os._exit(0)\n")
+        self.leds = self.start_leds_with(self.make_python(self.REAL))
+        self.robot = self.start_robot()
+        self.leds.wait_for_text("Connected to the robot.")
+        self.leds.wait_for_no_connection()  # The robot hasn't sent a mode.
+
+        self.make_python("exit 1")
+        self.robot.type("AIMING")
+        self.leds.wait_for_text("The Python that draws the patterns didn't start.")
+        self.robot.kill()
+        self.robot = self.start_robot()
+        self.leds.wait_for(
+            "the robot again", lambda lines: self.leds.count("Connected to the robot.") == 2
+        )
+
+        self.leds.wait_for_no_connection()  # The same as before, and it still moves.
+
+    def wait_for_green(self, start):
+        """Wait for two shades of green after this frame, so the pattern is really drawn."""
+
+        def two_greens(lines):
+            colors = [color for frame in self.leds.frames()[start:] for color in frame]
+            return len({color for color in colors if color[1] and not color[0] + color[2]}) > 1
+
+        self.leds.wait_for("a moving green", two_greens)
+
+    def test_a_pattern_without_memory_is_recorded_and_the_other_modes_still_work(self):
+        self.start(AIMING=f"{DRAW}    raise MemoryError\n")
+
+        self.switch_to("AIMING", *RED)
+        self.leds.wait_for_text("The AIMING pattern used too much memory.")
+        self.switch_to("READY", 0, 127, 0)
+
+    @unittest.skipUnless(sys.platform == "linux", "Only Linux can limit the memory.")
+    def test_a_pattern_that_keeps_taking_memory_is_stopped(self):
+        for name, line in [
+            ("big parts", "bytearray(3_000_000)"),
+            ("small parts", "[[part] for part in range(20_000)]"),
+        ]:
+            with self.subTest(memory=name):
+                self.start(AIMING=f"kept = []\n{DRAW}    kept.append({line})\n    strip.fill((0, 0, 9))\n")
+
+                self.robot.type("AIMING")
+                self.leds.wait_for_text("The AIMING pattern used too much memory.")
+                self.leds.wait_for_color(*RED)
+                self.switch_to("READY", 0, 127, 0)
+                self.leds.stop()
+                self.robot.kill()
+
+
+class RootTest(LedPiTest):
+    def become(self, user, group):
+        """Return what stop_being_root does if this user and group own the folder."""
+        with mock.patch("led_pi.root.os") as system:
+            system.geteuid.return_value = 0
+            system.stat.return_value = mock.Mock(st_uid=user, st_gid=group)
+            stop_being_root("a folder")
+        return system.mock_calls[-3:]
+
+    def test_it_becomes_the_owner_of_the_folder_or_nobody(self):
+        for user, group, calls in [
+            (1000, 1001, [mock.call.setgroups([]), mock.call.setgid(1001), mock.call.setuid(1000)]),
+            (0, 0, [mock.call.setgroups([]), mock.call.setgid(65534), mock.call.setuid(65534)]),
+            (1000, 0, [mock.call.setgroups([]), mock.call.setgid(65534), mock.call.setuid(1000)]),
+        ]:
+            with self.subTest(user=user, group=group):
+                self.assertEqual(self.become(user, group), calls)
+
+    def test_an_ordinary_user_stays_the_same(self):
+        with mock.patch("led_pi.root.os") as system:
+            system.geteuid.return_value = 1000
+            stop_being_root("a folder")
+        self.assertFalse(system.setuid.called)
+
+    @unittest.skipIf(os.name == "nt", "Windows has no root.")
+    def test_it_stops_being_root_after_the_strip_starts_and_before_anything_else(self):
+        self.write_patterns(READY=GREEN)
+        owner = self.repo.stat()
+        user, group = owner.st_uid or 65534, owner.st_gid or 65534
+
+        leds = Command(
+            self, REPO / "tests" / "pretend_root.py", self.repo / "run_leds.py",
+            PYTHONPATH=str(REPO / "tests" / "pretend_library"),
+        )
+
+        leds.wait_for_text("GPIO 18 sent")
+        first = [line for line in leds.lines if not line.startswith(("GPIO", "Looking"))][:6]
+        self.assertEqual(
+            first,
+            [
+                "The library has started.",
+                "setgroups []",
+                f"setgid {group}",
+                f"setuid {user}",
+                f"Used the network as user {user}.",
+                f"Started another Python as user {user}.",
+            ],
+        )
+
+
+class SettingsTest(LedPiTest):
+    def test_the_robot_address_comes_from_the_settings(self):
+        self.write_patterns(READY=GREEN)
+        self.write_settings()
+        leds, robot = self.start_leds("--pretend-strip"), self.start_robot()
+
+        robot.type("READY")
+
+        leds.wait_for_color(0, 127, 0)
+
+    def test_a_mistake_in_the_season_is_explained(self):
+        for file, source, words in [
+            ("settings.py", "ROBOT_ADDRESS = 10.44.5.2", "on line 1 of settings.py"),
+            ("settings.py", "ROBOT_ADDRESS = ''", "ROBOT_ADDRESS"),
+            ("layout.py", "LAYOUT = []", "The layout is empty."),
+        ]:
+            with self.subTest(source=source):
+                self.write_patterns(READY=GREEN)
+                (self.season / file).write_text(source, encoding="utf-8")
+
+                leds = self.start_leds()
+
+                self.assertEqual(leds.wait_until_stopped(), 1)
+                self.assertIn(words, "\n".join(leds.lines))
+                self.assertEqual(leds.count("Traceback"), 0)
+
+    def test_every_wrong_setting_is_listed(self):
+        self.write_patterns(READY=GREEN)
+        self.write_settings(ROBOT_ADDRESS="10.44.5.2:robot", DATA_PIN=17, CHIP="WS2813B", COLOR_ORDER="GRR")
+
+        leds = self.start_leds()
+
+        self.assertEqual(leds.wait_until_stopped(), 1)
+        for name in ["ROBOT_ADDRESS", "DATA_PIN", "CHIP", "COLOR_ORDER"]:
+            self.assertEqual(leds.count(f"{name} must be"), 1, leds.lines)
+
+    def test_it_says_how_to_get_the_package_that_it_needs(self):
+        self.write_patterns(READY=GREEN)
+        for command in ["run_leds.py", "pretend_robot.py"]:
+            with self.subTest(command=command):
+                without_packages = Command(self, "-S", self.repo / command)
+
+                self.assertEqual(without_packages.wait_until_stopped(), 1)
+                without_packages.wait_for_text("pip install -r requirements.txt")
+                self.assertEqual(without_packages.count("Traceback"), 0)
+
+    def test_the_section_test_shows_each_section_in_its_own_color(self):
+        self.write_patterns(READY=GREEN)
+
+        leds = self.start_leds("--section-test")
+
+        leds.wait_for("a frame", lambda lines: leds.frames())
+        self.assertEqual(len(leds.frames()[-1]), len(LAYOUT))
+
+
+class RealStripTest(LedPiTest):
+    """Uses a pretend library, so these can't show that a real strip works."""
+
+    # On the strip, this is (0, 50, 10) after the brightness limit.
+    PATTERN = f"{DRAW}    strip.fill((0, 100, 20))\n"
+
+    @unittest.skipIf(os.name == "nt", "Windows has no signal that stops a program cleanly.")
+    def test_the_strip_gets_the_colors_in_its_own_order(self):
+        self.write_patterns(READY=self.PATTERN)
+        robot = self.start_robot()
+        robot.type("READY")
+        for pin, chip, order, sent in [
+            (18, "WS2812", "GRB", "32000a"),
+            (12, "SK6812", "RGB", "00320a"),
+            (18, "WS2811", "BRG", "0a0032"),
+            (21, "SK6812W", "GRB", "32000a00"),
+        ]:
+            with self.subTest(chip=chip, order=order):
+                self.write_settings(DATA_PIN=pin, CHIP=chip, COLOR_ORDER=order)
+                leds = self.start_leds_for_real()
+
+                leds.wait_for_text(f"GPIO {pin} sent {' '.join([sent] * 8)}")
+
+                leds.stop()
+                dark = " ".join(["00" * (len(sent) // 2)] * 8)
+                self.assertEqual(
+                    leds.lines[-3:],
+                    [f"GPIO {pin} sent {dark}", "The LEDs have stopped.", "The library has stopped."],
+                )
+
+    def test_the_library_gets_only_plain_whole_numbers(self):
+        self.write_patterns(READY=GREEN)
+        code = (
+            "from fractions import Fraction\n"
+            "from led_pi.real_strip import RealStrip\n"
+            "from led_pi.settings import load_settings\n"
+            "strip = RealStrip([{'name': 'ring', 'leds': 2}], load_settings('season'))\n"
+            "strip.show([(1.0, Fraction(2), True), [255, 0, 0]])\n"
+        )
+
+        leds = Command(
+            self, "-c", f"import os, sys\nos.chdir({str(self.repo)!r})\nsys.path.insert(0, '')\n{code}",
+            PYTHONPATH=str(REPO / "tests" / "pretend_library"),
+        )
+
+        self.assertEqual(leds.wait_until_stopped(), 0, leds.lines)
+        self.assertIn("GPIO 18 sent 020101 00ff00", leds.lines)
+
+    def test_it_explains_why_the_strip_did_not_start(self):
+        self.write_patterns(READY=GREEN)
+        for error, words in [
+            ("-3 (Hardware revision is not supported)", "rpi-ws281x 5.0.0 doesn't know this board"),
+            ("-10 (DMA error)", "DMA error"),
+        ]:
+            with self.subTest(error=error):
+                leds = self.start_leds_for_real(PRETEND_BEGIN_ERROR=error)
+
+                self.assertEqual(leds.wait_until_stopped(), 1, leds.lines)
+                leds.wait_for_text(words)
+                self.assertEqual(leds.count("Traceback") + leds.count("Segmentation"), 0)
+
+    @unittest.skipIf(not hasattr(os, "geteuid") or os.geteuid() == 0, "This needs a user who isn't root.")
+    def test_it_says_when_it_needs_root(self):
+        self.write_patterns(READY=GREEN)
+
+        leds = self.start_leds_for_real(PRETEND_BEGIN_ERROR="-5 (mmap() failed)")
+
+        self.assertEqual(leds.wait_until_stopped(), 1, leds.lines)
+        leds.wait_for_text("only root can use the strip")
+
+    def test_a_laptop_without_the_library_is_told_what_to_do(self):
+        self.write_patterns(READY=GREEN)
+
+        leds = Command(self, self.repo / "run_leds.py")
+
+        self.assertEqual(leds.wait_until_stopped(), 1, leds.lines)
+        leds.wait_for_text("--pretend-strip")
+        leds.wait_for_text("pip install -r requirements-led-pi.txt")
+        self.assertEqual(leds.count("Traceback"), 0)
+
+    def test_the_board_is_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "system").mkdir()
+            (Path(folder) / "model").write_bytes(b"Raspberry Pi 4 Model B Rev 1.2\0")
+            (Path(folder) / "system" / "linux,revision").write_bytes(bytes.fromhex("00d03112"))
+
+            self.assertIn(
+                "Raspberry Pi 4 Model B Rev 1.2, revision 0xd03112", explain_unknown_board(folder)
+            )
+
+
+class StopTest(LedPiTest):
+    @unittest.skipIf(os.name == "nt", "Windows has no nohup.")
+    def test_it_goes_on_without_its_terminal_if_someone_asked_for_that(self):
+        self.write_patterns(TELEOP=ALLIANCE)
+        # This is what the command nohup does.
+        code = (
+            "import os, signal, sys\n"
+            "signal.signal(signal.SIGHUP, signal.SIG_IGN)\n"
+            "os.execv(sys.executable, [sys.executable, *sys.argv[1:]])\n"
+        )
+        file = self.repo / "run_leds.py"
+        leds = Leds(self, "-c", code, file, "--pretend-strip", "--robot", self.address)
+        robot = self.start_robot()
+        robot.type("TELEOP")
+        leds.wait_for_color(*UNKNOWN_ALLIANCE)
+
+        leds.signal(signal.SIGHUP)
+        robot.type("red")
+
+        leds.wait_for_color(*RED)
+        self.assertEqual(leds.stop(), 0)
+
+    def test_the_strip_is_dark_after_the_program_stops(self):
+        self.write_patterns(READY=GREEN, AIMING="while True:\n    pass\n")
+        signals = [signal.SIGINT] if os.name == "nt" else [signal.SIGINT, signal.SIGTERM, signal.SIGHUP]
+        for mode, color in [("READY", (0, 127, 0)), ("AIMING", UNKNOWN_ALLIANCE)]:
+            for number in signals:
+                with self.subTest(mode=mode, signal=number.name):
+                    leds, robot = self.start_leds(), self.start_robot()
+                    robot.type(mode)
+                    leds.wait_for_color(*color)
+
+                    leds.signal(number)
+
+                    self.assertEqual(leds.wait_until_stopped(), 0)
+                    self.assertEqual(leds.frames()[-1], {(0, 0, 0)})
+                    self.assertEqual(leds.count("Traceback"), 0)
+                    self.assertEqual(leds.lines[-1], "The LEDs have stopped.")
+                    robot.kill()
+
+
+if __name__ == "__main__":
+    unittest.main()

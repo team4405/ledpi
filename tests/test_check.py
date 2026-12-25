@@ -28,7 +28,7 @@ class CheckTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.repo = Path(folder.name) / "ledpi"
         no_cache = shutil.ignore_patterns("__pycache__")
-        for name in ["engine", "season_check"]:
+        for name in ["engine", "led_pi", "season_check"]:
             shutil.copytree(REPO / name, self.repo / name, ignore=no_cache)
         shutil.copy(REPO / "check.py", self.repo)
         self.season = self.repo / "season"
@@ -117,6 +117,19 @@ class CheckTest(unittest.TestCase):
         self.assertNotIn("good.py", text)
         self.assertNotIn("prints.py", text)
         self.assertNotIn("spoils.py", text)
+
+    def test_mistakes_in_the_settings_are_problems(self):
+        for source, place, words in [
+            ("ROBOT_ADDRESS = 10.44.5.2\n", "settings.py, line 1", "Python can't read this line."),
+            ("DATA_PIN = 18\n", "settings.py", "ROBOT_ADDRESS must be an address in quotes"),
+            ("while True:\n    pass\n", "settings.py, line ", "The settings file took too long."),
+        ]:
+            with self.subTest(source=source):
+                code, text = self.check({"AUTO": GOOD}, settings=source)
+
+                self.assertEqual(code, 1, text)
+                self.assertIn(words, self.problem_at(place, text))
+                self.assertIn("It has 1 problem.", text)
 
     def test_modes_and_patterns_that_do_not_match(self):
         write_season(self.season, LAYOUT, {"AUTO": GOOD, "REDY": GOOD, "AIMING (1)": GOOD})
@@ -414,15 +427,17 @@ class OldPythonTest(unittest.TestCase):
         )
 
         self.assertEqual(done.returncode, 1)
-        self.assertIn("The check needs Python 3.10 or newer. This is Python 3.9.", done.stderr)
+        self.assertIn("This command needs Python 3.10 or newer. This is Python 3.9.", done.stderr)
         self.assertIn("https://www.python.org/downloads/", done.stderr)
         self.assertNotIn("Traceback", done.stderr)
 
     def test_an_old_python_can_read_the_whole_file(self):
         # It has to, before it can say that it is old. tests/test_simulate.py says more.
-        source = (REPO / "check.py").read_text(encoding="utf-8")
+        for file in ["check.py", "led_pi/__init__.py", "led_pi/needs.py"]:
+            with self.subTest(file=file):
+                source = (REPO / file).read_text(encoding="utf-8")
 
-        ast.parse(source, feature_version=(3, 6))
+                ast.parse(source, feature_version=(3, 6))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,4 @@
+# What the real strip needs, for the LED Pi only. This package comes as source code, so
+# installing it needs a C compiler, Python's headers and internet. Don't install it on a laptop.
+-r requirements.txt
+rpi_ws281x==5.0.0

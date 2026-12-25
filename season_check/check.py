@@ -48,9 +48,14 @@ def _find_problems(folder, pool):
     lists = [
         pool.submit(_read_list, folder, "modes", "modes.py", "The mode list"),
         pool.submit(_read_list, folder, "layout", "layout.py", "The layout"),
+        pool.submit(_read_list, folder, "settings", "settings.py", "The settings file"),
     ]
-    (modes, modes_problem), (layout, layout_problem) = [answer.result() for answer in lists]
-    problems = [problem for problem in (modes_problem, layout_problem) if problem]
+    (modes, modes_problem), (layout, layout_problem), (_, settings_problem) = [
+        answer.result() for answer in lists
+    ]
+    problems = [
+        problem for problem in (modes_problem, layout_problem, settings_problem) if problem
+    ]
 
     files = sorted(
         path for path in (folder / "patterns").glob("*.py") if not path.name.startswith(".")
@@ -93,7 +98,7 @@ def _find_problems(folder, pool):
 
 
 def _read_list(folder, task, file, owner):
-    """Read the mode list or the layout. Return it and its Problem. Either can be None."""
+    """Read one file of the season. Return its list and its Problem. Either can be None."""
     try:
         answer = run(task, season=str(folder))
         items, text = answer["items"], answer["mistake"]

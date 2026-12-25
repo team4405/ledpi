@@ -58,6 +58,14 @@ _Avoid_: Settings, safety mode
 The web page that runs the real patterns on a drawing of the strip.
 _Avoid_: Emulator, preview, playground
 
+**Pretend robot**:
+A command that sends modes from a laptop, as the robot code does.
+_Avoid_: Fake robot, mock, robot simulator
+
+**Pretend strip**:
+A drawing of the strip in the terminal, in place of the real one. It shows what the LED Pi program sends to the strip.
+_Avoid_: Simulator (that is the web page), emulator
+
 **Draft**:
 A student's own version of a pattern, kept in their browser until the repo has the same text or they delete it.
 _Avoid_: Autosave, local copy, unsaved changes
@@ -65,7 +73,7 @@ _Avoid_: Autosave, local copy, unsaved changes
 ### Seasons and changes
 
 **Season**:
-One year's modes, layout and patterns, for one robot and one game.
+One year's modes, layout, patterns and settings, for one robot and one game.
 _Avoid_: Project, config, theme
 
 **Starter**:
