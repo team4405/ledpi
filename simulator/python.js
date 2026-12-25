@@ -19,20 +19,33 @@ export async function startPython() {
   const setup = await nextMessage(worker);
   if (setup.failure) throw new Error(setup.failure);
 
+  const ask = (call, request) => {
+    const answer = nextMessage(worker);
+    worker.postMessage({ call, request });
+    return answer;
+  };
+
   return {
     /** What the page needs to begin: each mode with its pattern's source, and the layout. */
     setup,
     /**
      * Ask for one frame. Wait for the answer before asking again.
      *
-     * The answer has one of these:
+     * The answer is the engine's frame:
      * - colors: the color of every LED.
-     * - mistake: Python's message about the pattern.
-     * - stopped: "stuck" or "crashed". This Python is gone, so start a new one.
+     * - fallback: true while the fallback shows in place of a pattern that crashed.
+     * - error: the engine's message about the crash, only once for each crash.
+     *
+     * If the pattern stopped Python itself, the answer has these instead. This
+     * Python is gone, so start a new one.
+     * - stopped: "stuck" or "crashed".
+     * - reason: the browser's message about a crash.
      */
     async draw(request) {
-      const answer = nextMessage(worker).catch(() => ({ stopped: "crashed" }));
-      worker.postMessage(request);
+      const answer = ask("draw", request).catch((error) => ({
+        stopped: "crashed",
+        reason: error.message,
+      }));
       let timer;
       const stuck = new Promise((resolve) => {
         timer = setTimeout(() => resolve({ stopped: "stuck" }), STUCK_MS);
@@ -42,5 +55,7 @@ export async function startPython() {
       if (first.stopped) worker.terminate();
       return first;
     },
+    /** Show the fallback for a pattern that stopped Python, until the mode or the source changes. */
+    giveUp: (mode, source) => ask("give_up", { mode, source }),
   };
 }

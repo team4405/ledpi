@@ -174,7 +174,7 @@ class SimulatorTest(unittest.TestCase):
         self.open_simulator()
         self.choose("Blue")
         self.edit("(0, 255, 0)", "(0, 255, 0")
-        expect(self.message).to_contain_text("There is a mistake in your pattern.")
+        expect(self.message).to_contain_text("The AIMING pattern has a mistake")
 
         self.choose("TELEOP")
 
@@ -183,21 +183,63 @@ class SimulatorTest(unittest.TestCase):
 
         self.choose("AIMING")
 
-        # The strip must not go on showing the other mode's colors.
-        expect(self.message).to_contain_text("There is a mistake in your pattern.")
-        self.expect_strip([DARK] * 8)
+        expect(self.message).to_contain_text("The AIMING pattern has a mistake")
+        self.expect_strip([BLUE] * 8)
 
-    def test_a_mistake_for_one_alliance_goes_away_with_the_other(self):
+    def test_a_pattern_is_tried_again_only_when_the_mode_changes(self):
         self.open_simulator()
         self.choose("Blue")
         self.edit('strip["ring"].fill(COLOR)', 'if alliance.name == "red": oops')
         self.expect_strip([DARK] * 3 + [GREEN] * 5)
 
         self.choose("Red")
-        expect(self.message).to_contain_text("name 'oops' is not defined")
+        self.expect_strip([RED] * 8)
+        expect(self.message).to_contain_text("Python doesn't know the name 'oops'.")
         self.choose("Blue")
 
+        # The strip on the robot does the same. It can't tell that this alliance is fine.
+        self.expect_strip([BLUE] * 8)
+        expect(self.message).to_contain_text("Python doesn't know the name 'oops'.")
+
+        self.choose("TELEOP")
+        self.choose("AIMING")
+
+        self.expect_strip([DARK] * 3 + [GREEN] * 5)
         expect(self.message).to_be_empty()
+
+    def test_the_built_in_patterns_can_be_shown(self):
+        # Stop the page's clock halfway up the slow white pulse.
+        self.page.add_init_script("performance.now = () => 3000")
+        self.open_simulator()
+        self.expect_strip([GREEN] * 8)
+
+        self.choose("Robot disconnected")
+        self.expect_strip([(140, 140, 140)] * 8)
+
+        self.choose("Unknown mode")
+        purple, yellow = (128, 0, 255), (255, 200, 0)
+        self.expect_strip([purple] * 4 + [yellow] * 4)
+
+        self.choose("Section test")
+        self.expect_strip([RED] * 3 + [(0, 255, 255)] * 5)
+
+        self.choose("The mode's pattern")
+        self.expect_strip([GREEN] * 8)
+
+    def test_a_built_in_pattern_hides_a_mistake_until_the_pattern_is_back(self):
+        self.open_simulator()
+        self.edit("(0, 255, 0)", "(0, 255)")
+        mistake = "The AIMING pattern has a mistake on line 5 of aiming.py."
+        expect(self.message).to_contain_text(mistake)
+
+        for name in ["Robot disconnected", "Section test"]:
+            with self.subTest(show=name):
+                self.choose(name)
+                expect(self.message).to_be_empty()
+
+                self.choose("The mode's pattern")
+                expect(self.message).to_contain_text(mistake)
+                self.expect_strip([RED] * 8)
 
     def test_the_drawing_follows_the_layout(self):
         side = {"name": "side", "leds": 3, "start": (0, 0), "end": (0, 100)}
@@ -235,6 +277,15 @@ class SimulatorTest(unittest.TestCase):
         expect(self.message).to_contain_text(
             "The section 'side' needs a place in season/layout.py", timeout=START_TIMEOUT
         )
+
+    def test_a_mistake_in_the_layout_is_not_blamed_on_a_pattern(self):
+        self.open_small_season(PATTERN, layout=[LAYOUT[0], LAYOUT[0]])
+
+        expect(self.message).to_contain_text(
+            "The layout has a mistake in layout.py.", timeout=START_TIMEOUT
+        )
+        expect(self.message).to_contain_text("Two sections are named 'ring'.")
+        expect(self.message).not_to_contain_text("Traceback")
 
     def test_the_page_fits_a_narrow_screen(self):
         self.page.set_viewport_size({"width": 320, "height": 640})
@@ -296,10 +347,16 @@ class SimulatorTest(unittest.TestCase):
 
         self.edit('strip["side"].fill(COLOR)', 'strip["side"].fill(COLOUR)')
 
-        expect(self.message).to_contain_text("There is a mistake in your pattern.")
-        expect(self.message).to_contain_text("line 6")
-        expect(self.message).to_contain_text("name 'COLOUR' is not defined")
-        self.expect_strip([GREEN] * 8)
+        expect(self.message).to_contain_text(
+            "The AIMING pattern has a mistake on line 6 of aiming.py. "
+            "The strip shows the alliance color. Fix the pattern, "
+            "or pick another mode and come back to try again."
+        )
+        expect(self.message).to_contain_text('strip["side"].fill(COLOUR)')
+        expect(self.message).to_contain_text(
+            "Python doesn't know the name 'COLOUR'. Did you mean 'COLOR'?"
+        )
+        self.expect_strip([RED] * 8)
 
         self.edit("COLOUR", "(0, 0, 255)")
 
@@ -311,8 +368,8 @@ class SimulatorTest(unittest.TestCase):
 
         self.edit("(0, 255, 0)", "(0, 255, 0")
 
-        expect(self.message).to_contain_text("There is a mistake in your pattern.")
-        expect(self.message).to_contain_text("SyntaxError")
+        expect(self.message).to_contain_text("The AIMING pattern has a mistake")
+        expect(self.message).to_contain_text("A bracket on this line is never closed.")
 
     def test_a_mistake_already_in_the_file_can_be_fixed_on_the_page(self):
         broken = PATTERN.replace("(0, 255, 0)", "(0, 255, 0")
@@ -320,8 +377,8 @@ class SimulatorTest(unittest.TestCase):
         self.open_simulator(pattern=broken)
 
         expect(self.editor).to_have_value(broken)
-        expect(self.message).to_contain_text("There is a mistake in your pattern.")
-        expect(self.message).to_contain_text("SyntaxError")
+        expect(self.message).to_contain_text("The AIMING pattern has a mistake")
+        expect(self.message).to_contain_text("A bracket on this line is never closed.")
 
         self.edit("(0, 255, 0", "(0, 255, 0)")
 
@@ -333,7 +390,7 @@ class SimulatorTest(unittest.TestCase):
 
         self.edit('strip["ring"].fill(COLOR)', "exit()")
 
-        expect(self.message).to_contain_text("There is a mistake in your pattern.")
+        expect(self.message).to_contain_text("The AIMING pattern has a mistake")
 
         self.edit("exit()", 'strip["ring"].fill((255, 0, 0))')
 
@@ -341,20 +398,24 @@ class SimulatorTest(unittest.TestCase):
 
     def test_a_pattern_that_crashes_python_shows_a_message_and_can_be_fixed(self):
         self.open_simulator()
-        good = 'strip["ring"].fill(COLOR)'
         endless_sort = "again = lambda item: sorted([1], key=again); again(1)"
-        for crash in [endless_sort, "import os; os._exit(1)"]:
+        line, color = 'strip["ring"].fill(COLOR)', "COLOR = (0, 255, 0)"
+        for good, crash, reason in [
+            (line, endless_sort, "Look for a function that keeps calling itself."),
+            (color, f"import os; os._exit(1); {color}", "exit(1)"),
+        ]:
             with self.subTest(crash=crash):
                 self.expect_strip([GREEN] * 8, timeout=START_TIMEOUT / 1000)
 
                 self.edit(good, crash)
 
-                expect(self.message).to_contain_text("Your pattern made Python stop.")
+                expect(self.message).to_contain_text("The AIMING pattern made Python stop.")
+                expect(self.message).to_contain_text(reason)
+                self.expect_strip([RED] * 8, timeout=START_TIMEOUT / 1000)
                 expect(self.editor).to_have_value(PATTERN.replace(good, crash))
-                self.edit(crash, 'strip["ring"].fill((255, 0, 0))')
-                self.expect_strip([RED] * 3 + [GREEN] * 5, timeout=START_TIMEOUT / 1000)
+                self.edit(crash, good)
+                self.expect_strip([GREEN] * 8)
                 expect(self.message).to_be_empty()
-                self.edit("(255, 0, 0)", "COLOR")
 
     def test_a_loop_that_never_ends_shows_a_message_and_can_be_fixed(self):
         self.open_simulator()
@@ -362,14 +423,43 @@ class SimulatorTest(unittest.TestCase):
 
         self.edit('strip["ring"].fill(COLOR)', 'while True: strip["ring"].fill(COLOR)')
 
-        expect(self.message).to_contain_text("Your pattern took too long.", timeout=15_000)
-        self.expect_strip([GREEN] * 8)
+        expect(self.message).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
+        self.expect_strip([RED] * 8, timeout=START_TIMEOUT / 1000)
+
+        self.choose("Blue")
+        self.expect_strip([BLUE] * 8)
+        self.choose("Section test")
+        expect(self.message).to_be_empty()
+        self.choose("The mode's pattern")
+        self.expect_strip([BLUE] * 8)
+        expect(self.message).to_contain_text("The AIMING pattern took too long.")
 
         self.edit("while True: ", "")
         self.edit("(0, 255, 0)", "(255, 0, 0)")
 
         expect(self.message).to_be_empty(timeout=START_TIMEOUT)
         self.expect_strip([RED] * 8)
+
+    def test_a_long_wait_for_a_built_in_pattern_is_not_blamed_on_the_mode(self):
+        # Lose the first request for the section test, so its answer never comes.
+        self.page.add_init_script(
+            """
+            const send = Worker.prototype.postMessage;
+            Worker.prototype.postMessage = function (data) {
+                if (data.request.sectionTest && !window.lost) window.lost = true;
+                else send.call(this, data);
+            };
+            """
+        )
+        self.open_simulator()
+
+        self.choose("Section test")
+
+        expect(self.message).to_have_text("Python stopped. Starting it again.", timeout=15_000)
+        self.expect_strip([RED] * 3 + [(0, 255, 255)] * 5, timeout=START_TIMEOUT / 1000)
+        expect(self.message).to_be_empty()
+        self.choose("The mode's pattern")
+        self.expect_strip([GREEN] * 8)
 
     def test_a_missing_file_shows_a_message(self):
         self.page.context.route("**/engine/engine.py", lambda route: route.fulfill(status=404))

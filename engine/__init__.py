@@ -5,6 +5,7 @@ the LED Pi and in the browser. Students don't edit it.
 """
 
 from engine.engine import Engine, Frame
+from engine.mistakes import Mistake
 from engine.season import (
     Season,
     load_layout,
@@ -17,6 +18,7 @@ from engine.season import (
 __all__ = [
     "Engine",
     "Frame",
+    "Mistake",
     "Season",
     "load_layout",
     "load_modes",

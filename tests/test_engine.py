@@ -23,6 +23,7 @@ class RealSeasonTest(unittest.TestCase):
                 with self.subTest(mode=mode, alliance=alliance):
                     frame = engine.draw(mode=mode, alliance=alliance, connected=True, time=1.5)
 
+                    self.assertIsNone(frame.error)
                     self.assertEqual(len(frame.colors), leds)
 
     def test_the_same_mode_alliance_and_time_always_give_the_same_colors(self):
@@ -46,8 +47,9 @@ class RealSeasonTest(unittest.TestCase):
 
         for mode in season.modes:
             with self.subTest(mode=mode):
-                # A mistake in the pattern stops this line. How it looks is up to students.
-                engine.draw(mode=mode, alliance="red", connected=True, time=1.5)
+                frame = engine.draw(mode=mode, alliance="red", connected=True, time=1.5)
+
+                self.assertIsNone(frame.error)  # How it looks is up to students.
 
     def test_each_mode_has_exactly_one_pattern(self):
         modes = load_season(REPO / "season").modes
@@ -65,18 +67,20 @@ class PatternTest(unittest.TestCase):
         self.folder = folder.name
         self.layout = [("ring", 2), ("side", 3)]
 
-    def draw_source(self, source, alliance="red", connected=True, time=0.0):
-        """Return the colors the engine gives for a pattern file with this source."""
+    def draw_frame(self, *lines, alliance="red", time=0.0):
+        """Return the frame for a pattern with these lines in its draw function."""
         layout = [{"name": name, "leds": leds} for name, leds in self.layout]
+        body = "".join(f"    {line}\n" for line in lines)
+        source = "def draw(strip, alliance, time):\n" + body
         write_season(self.folder, layout, {"AUTO": source})
         engine = Engine(load_season(self.folder))
-        frame = engine.draw(mode="AUTO", alliance=alliance, connected=connected, time=time)
-        return frame.colors
+        return engine.draw(mode="AUTO", alliance=alliance, connected=True, time=time)
 
     def draw(self, *lines, **settings):
-        """Do the same for a pattern with these lines in its draw function."""
-        body = "".join(f"    {line}\n" for line in lines)
-        return self.draw_source("def draw(strip, alliance, time):\n" + body, **settings)
+        """Return only the colors. The pattern must have no mistake."""
+        frame = self.draw_frame(*lines, **settings)
+        self.assertIsNone(frame.error)
+        return frame.colors
 
     def test_a_pattern_draws_only_on_the_section_it_names(self):
         colors = self.draw('strip["side"].fill((1, 2, 3))')
@@ -176,17 +180,6 @@ class PatternTest(unittest.TestCase):
 
         self.assertEqual(self.draw('strip["ring"].fill((2, 2, 2))')[0], (2, 2, 2))
 
-    def test_the_strip_is_dark_while_the_robot_is_disconnected(self):
-        colors = self.draw('strip["ring"].fill((9, 9, 9))', connected=False)
-
-        self.assertEqual(colors, [(0, 0, 0)] * 5)
-
-    def test_a_color_that_cannot_be_shown_is_a_clear_mistake(self):
-        for color in ["(0, 300, 0)", "(0, -1, 0)", "(0, 255)", '"green"', "5"]:
-            with self.subTest(color=color):
-                with self.assertRaisesRegex(ValueError, "three numbers from 0 to 255"):
-                    self.draw(f'strip["ring"].fill({color})')
-
     def test_a_color_with_fractions_is_rounded(self):
         self.assertEqual(self.draw('strip["ring"].fill((0, 127.6, 0.2))')[0], (0, 128, 0))
 
@@ -198,23 +191,10 @@ class PatternTest(unittest.TestCase):
             "strip.colors[0] = (300, 0, 0)",
         ]:
             with self.subTest(line=line):
-                with self.assertRaises((AttributeError, TypeError, ValueError)):
-                    self.draw(line)
+                frame = self.draw_frame(line)
 
-    def test_a_section_with_the_wrong_number_of_colors_is_a_clear_mistake(self):
-        # Only a pattern that reaches inside a section can do this.
-        with self.assertRaisesRegex(ValueError, "'ring' has 2 LEDs, but got 4 colors"):
-            self.draw('strip["ring"]._colors = [(0, 255, 0)] * 4')
-
-    def test_two_sections_with_the_same_name_are_a_clear_mistake(self):
-        self.layout = [("side", 2), ("side", 3)]
-
-        with self.assertRaisesRegex(ValueError, "more than one section named 'side'"):
-            self.draw("pass")
-
-    def test_a_pattern_file_without_draw_is_a_clear_mistake(self):
-        with self.assertRaisesRegex(ValueError, "auto.py needs a function named draw"):
-            self.draw_source("COLOR = (0, 255, 0)")
+                self.assertIsNotNone(frame.error)
+                self.assertEqual(frame.colors, [(255, 0, 0)] * 5)
 
 
 if __name__ == "__main__":

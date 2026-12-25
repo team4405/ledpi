@@ -47,6 +47,24 @@ The helpers work on the whole strip and on one section:
 
 A color is three numbers from 0 to 255, for red, green and blue.
 
+### If your pattern has a mistake
+
+The strip shows the plain alliance color, and the other modes still work. The simulator shows a message that names the pattern and the line. Fix that line, and your pattern comes back.
+
+A pattern that never ends, or that makes Python stop, takes longer to notice. Then the message names only the pattern.
+
+A pattern that crashed is tried again the next time the mode changes, in the simulator and on the robot.
+
+### What shows without a pattern
+
+These are built in, so you don't write them. Pick one under **Show** in the simulator to see it.
+
+| When | What shows |
+| --- | --- |
+| The robot is disconnected, or hasn't sent a mode yet | A slow white pulse. Don't use this look for a mode |
+| The robot sends a mode that isn't in `season/modes.py` | Purple and yellow blocks |
+| Someone runs the section test, to check the strip | Each section in its own color |
+
 ## Run the tests
 
 Set up once. This makes a private folder for the test tools, so nothing else on your computer changes except a browser that the tests use.

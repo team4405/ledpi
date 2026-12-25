@@ -6,13 +6,18 @@ import { drawStrip } from "./strip.js";
 // Wait for a short stop in typing, so half-typed code doesn't show a mistake.
 const TYPING_PAUSE_MS = 300;
 
-const STOPPED_MESSAGES = {
-  stuck: "Your pattern took too long. Look for a loop that never ends, such as while True.",
-  crashed: "Your pattern made Python stop. Look for a function that keeps calling itself.",
+// What each choice under "Show" changes in the request. Without a source, the
+// pattern doesn't run.
+const SHOWS = {
+  pattern: {},
+  disconnected: { source: null, connected: false },
+  unknown: { source: null, mode: "NOT_IN_THE_MODE_LIST" },
+  "section-test": { source: null, sectionTest: true },
 };
 
 const modes = document.querySelector("#modes");
 const alliances = document.querySelector("#alliances");
+const shows = document.querySelector("#shows");
 const editor = document.querySelector("#editor");
 const editorLabel = document.querySelector("#editor-label");
 const drawing = document.querySelector("#strip");
@@ -27,6 +32,36 @@ function showMessage(text, details = "") {
   messageDetails.textContent = details;
   messageDetails.hidden = details === "";
   message.classList.toggle("mistake", text !== "");
+}
+
+/** Put the engine's message in two parts. Its first line says which pattern and line. */
+function readMistake(error) {
+  const [title, ...details] = error.split("\n");
+  return { title, details: details.join("\n") };
+}
+
+/** Explain why Python itself stopped. The engine can't, because it stopped too. */
+function explainStop(mode, { stopped, reason }) {
+  if (stopped === "stuck") {
+    return {
+      title: `The ${mode} pattern took too long.`,
+      details: "Look for a loop that never ends, such as while True.",
+    };
+  }
+  return {
+    title: `The ${mode} pattern made Python stop.`,
+    details: /call stack|recursion/i.test(reason)
+      ? "Look for a function that keeps calling itself."
+      : reason,
+  };
+}
+
+function showMistake({ title, details }) {
+  showMessage(
+    `${title} The strip shows the alliance color. ` +
+      "Fix the pattern, or pick another mode and come back to try again.",
+    details,
+  );
 }
 
 /** Add one control for each mode, and pick the first. */
@@ -78,38 +113,36 @@ async function run() {
   });
   showMessage("");
 
-  let paintedMode = mode;
-  let broken = null; // The last choice that failed. Don't run it again until it changes.
+  let mistake; // The last crash. The engine reports each one only once.
   for (;;) {
     await nextFrame();
-    const choice = { mode, source, alliance: chosen(alliances) || null, connected: true };
-    const current = JSON.stringify(choice);
-    if (current === broken) continue;
-
+    const choice = {
+      mode,
+      source,
+      alliance: chosen(alliances) || null,
+      connected: true,
+      sectionTest: false,
+      ...SHOWS[chosen(shows)],
+    };
     const answer = await python.draw({ ...choice, time: performance.now() / 1000 });
 
-    if (answer.colors) {
-      broken = null;
-      paint(answer.colors);
-      paintedMode = choice.mode;
-      showMessage("");
+    if (answer.stopped && choice.source === null) {
+      showMessage("Python stopped. Starting it again."); // No pattern was running.
+      python = await startPython();
+      continue;
+    }
+    if (answer.stopped) {
+      mistake = explainStop(choice.mode, answer);
+      showMistake(mistake);
+      python = await startPython();
+      await python.giveUp(choice.mode, choice.source);
       continue;
     }
 
-    broken = current;
-    if (paintedMode !== choice.mode) {
-      paint(); // All dark. Don't go on showing another mode's colors.
-      paintedMode = choice.mode;
-    }
-    if (answer.stopped) {
-      showMessage(STOPPED_MESSAGES[answer.stopped]);
-      python = await startPython();
-    } else {
-      showMessage(
-        "There is a mistake in your pattern. The strip will change again when you fix it.",
-        answer.mistake,
-      );
-    }
+    paint(answer.colors);
+    if (answer.error) mistake = readMistake(answer.error);
+    if (answer.fallback) showMistake(mistake);
+    else showMessage("");
   }
 }
 
