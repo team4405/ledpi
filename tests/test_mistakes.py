@@ -127,6 +127,9 @@ class MistakeTest(unittest.TestCase):
             ('strip.chase(GREEN, time, speed="fast")', "speed must be a number. This one is 'fast'."),
             ("strip.pulse(GREEN, time, seconds=0)", "seconds can't be 0."),
             ("strip.rainbow(time, seconds=0)", "seconds can't be 0."),
+            ("strip.rainbow(time, brightness=50)", "brightness must be from 0 to 1."),
+            ("strip.rainbow(time, brightness=-1)", "brightness must be from 0 to 1."),
+            ("strip.rainbow(time, brightness='low')", "brightness must be a number."),
             ("strip.rainbow(GREEN)", "time must be a number. This one is (0, 255, 0)."),
         ]:
             self.expect_in_draw(code, words)

@@ -43,9 +43,20 @@ The helpers work on the whole strip and on one section:
 | `fill(color)` | Gives every LED the same color |
 | `chase(color, time, speed=8, length=4, gap=4)` | Moves groups of lit LEDs along. `speed` is in LEDs per second |
 | `pulse(color, time, seconds=2)` | Fades the color down and back up. `seconds` is how long that takes |
-| `rainbow(time, seconds=10)` | Moves a rainbow along. `seconds` is how long one trip takes |
+| `rainbow(time, seconds=10, brightness=1)` | Moves a rainbow along. `seconds` is how long one trip takes. `brightness` is from 0 to 1, and a smaller number is darker |
 
 A color is three numbers from 0 to 255, for red, green and blue.
+
+### The limits
+
+Two limits keep people and hardware safe. The engine applies them after your pattern has drawn, so you don't have to do anything.
+
+- **Brightness:** no LED goes over 50%. The strip gets half of every number in a color, so 255 becomes 127. The simulator draws the colors brighter than that, so they are easy to see.
+- **Current:** the strip's estimated current never goes over 2 A. A frame that needs more is dimmed as a whole, so its colors stay in proportion.
+
+The simulator shows the estimate, and tells you when the current limit dims your pattern. To use less current, light fewer LEDs, use darker colors, or give `rainbow` a lower `brightness`. The estimate counts about 20 mA for each color at full brightness in an LED, plus about 1 mA for every LED, even a dark one.
+
+Both limits are in `engine/limits.py`. Only a mentor changes them. A pattern that sets those numbers changes nothing. Python can't stop a pattern that is written to change the engine's own code, so someone still has to read each pattern before it goes on the robot.
 
 ### If your pattern has a mistake
 
@@ -100,7 +111,7 @@ In a new terminal, run the `activate` line again first. The same tests run on ev
 | Folder | What is in it |
 | --- | --- |
 | `season/` | The mode list, the layout and the patterns. This is the part students edit |
-| `engine/` | The shared code that turns a mode into LED colors |
+| `engine/` | The shared code that turns a mode into LED colors, and the limits |
 | `simulator/` | The web page |
 | `tests/` | The tests |
 | `docs/` | Why we made our main choices |

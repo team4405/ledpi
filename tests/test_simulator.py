@@ -35,10 +35,15 @@ OTHER_PATTERN = """\
 def draw(strip, alliance, time):
     strip.fill(alliance.color)
 """
+
+# What the strip shows. The brightness limit makes 255 into 127.
 DARK = (0, 0, 0)
-GREEN = (0, 255, 0)
-RED = (255, 0, 0)
-BLUE = (0, 0, 255)
+GREEN = (0, 127, 0)
+RED = (127, 0, 0)
+BLUE = (0, 0, 127)
+
+# Long enough to go over the current limit.
+LONG_LAYOUT = [{**LAYOUT[0], "leds": 16}, {**LAYOUT[1], "leds": 110}]
 
 
 class SiteHandler(SimpleHTTPRequestHandler):
@@ -72,7 +77,10 @@ class SimulatorTest(unittest.TestCase):
         context.on("request", lambda request: self.requests.append(request.url))
         self.page = context.new_page()
         self.editor = self.page.get_by_label("Pattern for AIMING")
-        self.message = self.page.get_by_role("status")
+        # Each one needs the role, so that screen readers read it when it changes.
+        status = self.page.get_by_role("status")
+        self.message = status.and_(self.page.locator("#message"))
+        self.limit_message = status.and_(self.page.locator("#limit-message"))
 
     def open_simulator(self, pattern=PATTERN, layout=LAYOUT):
         """Open the simulator with the small season, and wait until it is ready."""
@@ -214,14 +222,14 @@ class SimulatorTest(unittest.TestCase):
         self.expect_strip([GREEN] * 8)
 
         self.choose("Robot disconnected")
-        self.expect_strip([(140, 140, 140)] * 8)
+        self.expect_strip([(70, 70, 70)] * 8)
 
         self.choose("Unknown mode")
-        purple, yellow = (128, 0, 255), (255, 200, 0)
+        purple, yellow = (64, 0, 127), (127, 100, 0)
         self.expect_strip([purple] * 4 + [yellow] * 4)
 
         self.choose("Section test")
-        self.expect_strip([RED] * 3 + [(0, 255, 255)] * 5)
+        self.expect_strip([RED] * 3 + [(0, 127, 127)] * 5)
 
         self.choose("The mode's pattern")
         self.expect_strip([GREEN] * 8)
@@ -240,6 +248,98 @@ class SimulatorTest(unittest.TestCase):
                 self.choose("The mode's pattern")
                 expect(self.message).to_contain_text(mistake)
                 self.expect_strip([RED] * 8)
+
+    def test_the_estimated_current_and_a_message_show_what_a_pattern_costs(self):
+        self.open_simulator(layout=LONG_LAYOUT)
+        current = self.page.get_by_text("Estimated current:")
+        expect(current).to_have_text("Estimated current: 1.4 A")
+        expect(self.limit_message).to_be_empty()
+
+        self.edit("(0, 255, 0)", "(255, 255, 255)")
+
+        expect(self.limit_message).to_contain_text("This pattern needs 3.90 A. The limit is 2 A.")
+        expect(current).to_have_text("Estimated current: 2.0 A")
+        self.expect_strip([(63, 63, 63)] * 126)
+
+        self.edit("(255, 255, 255)", "(0, 0, 0)")
+
+        expect(self.limit_message).to_be_empty()
+        expect(current).to_have_text("Estimated current: 0.1 A")
+
+    def test_the_limit_message_stays_while_a_moving_pattern_goes_over_and_back(self):
+        self.open_simulator(layout=LONG_LAYOUT)
+
+        self.edit('strip["side"].fill(COLOR)', "strip.pulse((255, 255, 255), time, seconds=1)")
+
+        # The pulse needs from 0.5 A to 3.9 A, and the message gives the most.
+        needs = "This pattern needs 3.90 A."
+        expect(self.limit_message).to_contain_text(needs)
+        for _ in range(20):  # One whole pulse.
+            self.assertIn(needs, self.limit_message.text_content())
+            self.page.wait_for_timeout(50)
+
+        self.choose("TELEOP")
+        expect(self.limit_message).to_be_empty()
+
+    def test_the_limit_message_rounds_up_so_it_is_always_over_the_limit(self):
+        self.open_simulator(layout=LONG_LAYOUT)
+
+        self.edit("(0, 255, 0)", "(255, 126, 0)")  # This needs 2.004 A.
+
+        expect(self.limit_message).to_contain_text("This pattern needs 2.01 A. The limit is 2 A.")
+
+    def test_the_limit_message_changes_at_most_once_a_second(self):
+        # White that keeps getting brighter, so the pattern always needs more.
+        brighter = "strip.fill([255 - 120 / (1 + time / 10)] * 3)"
+        self.open_simulator(
+            pattern=f"def draw(strip, alliance, time):\n    {brighter}\n", layout=LONG_LAYOUT
+        )
+        expect(self.limit_message).to_contain_text("This pattern needs")
+
+        times = self.limit_message.evaluate(
+            """message => new Promise(resolve => {
+                const times = [];
+                new MutationObserver(() => {
+                    times.push(performance.now());
+                    if (times.length === 3) resolve(times);
+                }).observe(message, { childList: true });
+            })"""
+        )
+
+        self.assertGreater(times[1] - times[0], 900)
+        self.assertGreater(times[2] - times[1], 900)
+
+    def test_the_current_is_cleared_when_a_pattern_stops_python(self):
+        self.open_simulator(layout=LONG_LAYOUT)
+        self.edit("(0, 255, 0)", "(255, 255, 255)")
+        expect(self.limit_message).to_contain_text("This pattern needs")
+        # Python can't start again, so the page stays as it is after the stop.
+        self.page.context.route("**/worker.js", lambda route: None)
+
+        self.edit('strip["ring"].fill(COLOR)', "while True: pass")
+
+        expect(self.message).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
+        expect(self.limit_message).to_be_empty()
+        expect(self.page.locator("#current")).to_be_empty()
+
+    def test_a_pattern_that_is_stuck_when_the_page_opens_shows_the_fallback(self):
+        self.open_simulator(pattern="while True: pass")
+
+        expect(self.message).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
+        self.expect_strip([RED] * 8, timeout=START_TIMEOUT / 1000)
+
+    def test_the_limit_message_does_not_blame_a_pattern_for_the_fallback(self):
+        self.open_simulator(pattern="oops", layout=[{**LAYOUT[1], "leds": 200}])
+
+        expect(self.limit_message).to_contain_text("The alliance color needs 2.20 A.")
+        expect(self.message).to_contain_text("The AIMING pattern has a mistake")
+
+    def test_the_drawing_is_brighter_than_the_colors_it_shows(self):
+        self.open_simulator()
+
+        self.expect_strip([GREEN] * 8)
+        expect(self.page.locator("#strip")).to_have_css("filter", "brightness(2)")
+        expect(self.page.get_by_text("No LED goes over 50% brightness.")).to_be_visible()
 
     def test_the_drawing_follows_the_layout(self):
         side = {"name": "side", "leds": 3, "start": (0, 0), "end": (0, 100)}
@@ -456,7 +556,7 @@ class SimulatorTest(unittest.TestCase):
         self.choose("Section test")
 
         expect(self.message).to_have_text("Python stopped. Starting it again.", timeout=15_000)
-        self.expect_strip([RED] * 3 + [(0, 255, 255)] * 5, timeout=START_TIMEOUT / 1000)
+        self.expect_strip([RED] * 3 + [(0, 127, 127)] * 5, timeout=START_TIMEOUT / 1000)
         expect(self.message).to_be_empty()
         self.choose("The mode's pattern")
         self.expect_strip([GREEN] * 8)

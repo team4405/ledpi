@@ -2,4 +2,4 @@
 
 
 def draw(strip, alliance, time):
-    strip.rainbow(time, seconds=10)
+    strip.rainbow(time, seconds=10, brightness=0.95)

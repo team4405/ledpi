@@ -5,6 +5,8 @@
   --line: light-dark(#76767f, #8d8d98);
   --mistake: light-dark(#fdecea, #45191a);
   --mistake-line: light-dark(#b3261e, #f2867f);
+  --dimmed: light-dark(#fff3d1, #3a2f0b);
+  --dimmed-line: light-dark(#8a6100, #e3b341);
 }
 
 * {
@@ -77,6 +79,12 @@ fieldset label {
 
 .mistake p {
   margin: 0;
+}
+
+#limit-message:not(:empty) {
+  padding: 0.75rem 1rem;
+  border-inline-start: 0.25rem solid var(--dimmed-line);
+  background: var(--dimmed);
 }
 
 pre,

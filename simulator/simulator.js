@@ -1,5 +1,6 @@
 // The page: the controls, an editor for the mode's pattern, and a drawing of the strip.
 
+import { showCurrentIn } from "./current.js";
 import { startPython } from "./python.js";
 import { drawStrip } from "./strip.js";
 
@@ -21,6 +22,9 @@ const shows = document.querySelector("#shows");
 const editor = document.querySelector("#editor");
 const editorLabel = document.querySelector("#editor-label");
 const drawing = document.querySelector("#strip");
+const current = document.querySelector("#current");
+const limitMessage = document.querySelector("#limit-message");
+const brightnessNote = document.querySelector("#brightness-note");
 const message = document.querySelector("#message");
 const messageText = document.querySelector("#message-text");
 const messageDetails = document.querySelector("#message-details");
@@ -85,8 +89,14 @@ const nextFrame = () => new Promise(requestAnimationFrame);
 
 async function run() {
   let python = await startPython();
-  const { patterns, layout } = python.setup;
+  const { patterns, layout, limits } = python.setup;
   const paint = drawStrip(drawing, layout);
+  const showCurrent = showCurrentIn(current, limitMessage, limits.amps);
+  // The LEDs keep the engine's colors. Only the finished drawing is brightened.
+  drawing.style.filter = `brightness(${1 / limits.brightness})`;
+  brightnessNote.textContent =
+    `No LED goes over ${Math.round(100 * limits.brightness)}% brightness. ` +
+    "The drawing is brighter than that, so its colors are easy to see.";
   buildModes(patterns);
 
   // Each mode's pattern as the student has it now.
@@ -126,6 +136,7 @@ async function run() {
     };
     const answer = await python.draw({ ...choice, time: performance.now() / 1000 });
 
+    if (answer.stopped) showCurrent(); // The old numbers aren't true any more.
     if (answer.stopped && choice.source === null) {
       showMessage("Python stopped. Starting it again."); // No pattern was running.
       python = await startPython();
@@ -140,6 +151,7 @@ async function run() {
     }
 
     paint(answer.colors);
+    showCurrent(answer, JSON.stringify([choice, answer.fallback]));
     if (answer.error) mistake = readMistake(answer.error);
     if (answer.fallback) showMistake(mistake);
     else showMessage("");

@@ -55,14 +55,19 @@ class Leds:
         brightness = DIMMEST + (1 - DIMMEST) * wave
         self.fill([part * brightness for part in _checked(color)])
 
-    def rainbow(self, time, seconds=10):
+    def rainbow(self, time, seconds=10, brightness=1):
         """Spread a rainbow over the LEDs, and move it along.
 
         seconds: how long the rainbow takes to come back to where it was.
+        brightness: from 0 to 1. A smaller number makes the rainbow darker.
         """
         _check_repeat(time, seconds)
+        _check_numbers(brightness=brightness)
+        if not 0 <= brightness <= 1:
+            raise Mistake("brightness must be from 0 to 1. A smaller number is darker.")
         moved = time / seconds
-        self._show([rainbow_color(led / len(self) - moved) for led in range(len(self))])
+        colors = [rainbow_color(led / len(self) - moved) for led in range(len(self))]
+        self._show([[part * brightness for part in color] for color in colors])
 
 
 class Section(Leds):
@@ -89,10 +94,9 @@ class Strip(Leds):
     __slots__ = ("_layout", "_sections")
 
     def __init__(self, layout):
-        self._layout = layout
-        self._sections = {}
-        for part in layout:
-            self._sections[part["name"]] = Section(part["leds"])
+        # A copy that can't be changed, so no pattern can change the season's layout.
+        self._layout = tuple((part["name"], part["leds"]) for part in layout)
+        self._sections = {name: Section(leds) for name, leds in self._layout}
 
     def __getitem__(self, name):
         if name in self.section_names:
@@ -111,13 +115,13 @@ class Strip(Leds):
         return list(self._sections)
 
     def __len__(self):
-        return sum(part["leds"] for part in self._layout)
+        return sum(leds for _, leds in self._layout)
 
     def _show(self, colors):
         first = 0
-        for part in self._layout:
-            end = first + part["leds"]
-            self._sections[part["name"]]._show(colors[first:end])
+        for name, leds in self._layout:
+            end = first + leds
+            self._sections[name]._show(colors[first:end])
             first = end
 
     @property
@@ -128,8 +132,7 @@ class Strip(Leds):
         bad color or move the sections after it.
         """
         colors = []
-        for part in self._layout:
-            name, leds = part["name"], part["leds"]
+        for name, leds in self._layout:
             section_colors = self._sections[name]._colors
             if len(section_colors) != leds:
                 raise Mistake(

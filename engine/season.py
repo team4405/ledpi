@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from inspect import isfunction, signature
 from pathlib import Path
 
+from engine.dimming import MOST_LEDS
 from engine.explain import explain
 from engine.mistakes import Mistake
 
@@ -86,6 +87,12 @@ def _check_layout(layout):
         leds = section.get("leds")
         if not isinstance(leds, int) or leds < 1:
             raise Mistake(f'The section {name!r} needs "leds", a whole number above 0.')
+    total = sum(section["leds"] for section in layout)
+    if total > MOST_LEDS:
+        raise Mistake(
+            f"The strip has {total} LEDs. The limit is {MOST_LEDS}. "
+            "More LEDs go over the current limit, even when they are dark."
+        )
 
 
 def pattern_path(folder, mode):

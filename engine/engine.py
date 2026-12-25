@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from engine import built_in
 from engine.alliance import ALLIANCES
+from engine.dimming import dim, estimate_amps
 from engine.explain import explain
 from engine.strip import Strip
 
@@ -13,6 +14,9 @@ class Frame:
     """What the strip shows at one moment."""
 
     colors: list  # One (red, green, blue) for every LED, in wiring order.
+    amps: float  # The estimated current for these colors.
+    needed_amps: float  # The same, before the current limit dimmed the frame.
+    dimmed: bool  # True if the current limit dimmed the frame.
     error: str | None  # What went wrong, only on the first frame after a crash.
     fallback: bool  # True while the fallback stands in for a pattern that crashed.
 
@@ -67,7 +71,9 @@ class Engine:
         return self._frame(built_in.section_test, ALLIANCES[None], time=0)
 
     def _frame(self, draw, alliance, time, error=None, fallback=False):
-        """Draw on a new strip. Every frame is made here, whatever it shows."""
+        """Draw on a new strip, then apply the limits. Every frame is made here."""
         strip = Strip(self.season.layout)
         draw(strip, alliance, time)
-        return Frame(list(strip.colors), error, fallback)
+        colors, needed_amps = dim(strip.colors)
+        amps = estimate_amps(colors)
+        return Frame(colors, amps, needed_amps, needed_amps > amps, error, fallback)

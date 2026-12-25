@@ -59,7 +59,10 @@ class RealSeasonTest(unittest.TestCase):
 
 
 class PatternTest(unittest.TestCase):
-    """Uses a small season written by the test, with sections of 2 and 3 LEDs."""
+    """Uses a small season written by the test, with sections of 2 and 3 LEDs.
+
+    The strip shows half of each number in a color, because of the brightness limit.
+    """
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -83,12 +86,12 @@ class PatternTest(unittest.TestCase):
         return frame.colors
 
     def test_a_pattern_draws_only_on_the_section_it_names(self):
-        colors = self.draw('strip["side"].fill((1, 2, 3))')
+        colors = self.draw('strip["side"].fill((2, 4, 6))')
 
         self.assertEqual(colors, [(0, 0, 0)] * 2 + [(1, 2, 3)] * 3)
 
     def test_a_section_can_change_length_without_changing_the_pattern(self):
-        lines = ["strip.fill((1, 1, 1))", 'strip["ring"].fill((9, 9, 9))']
+        lines = ["strip.fill((2, 2, 2))", 'strip["ring"].fill((18, 18, 18))']
         for ring, side in [(2, 3), (4, 1)]:
             with self.subTest(ring=ring, side=side):
                 self.layout = [("ring", ring), ("side", side)]
@@ -117,14 +120,14 @@ class PatternTest(unittest.TestCase):
     def test_a_pattern_knows_the_alliance_and_the_time(self):
         lines = [
             'blue = 200 if alliance.name == "blue" else 0',
-            'strip["ring"].fill((int(time), 0, blue))',
+            'strip["ring"].fill((int(time) * 2, 0, blue))',
         ]
 
-        self.assertEqual(self.draw(*lines, alliance="blue", time=7.0)[0], (7, 0, 200))
+        self.assertEqual(self.draw(*lines, alliance="blue", time=7.0)[0], (7, 0, 100))
         self.assertEqual(self.draw(*lines, alliance=None, time=9.0)[0], (9, 0, 0))
 
     def test_a_pattern_can_fill_the_whole_strip_with_the_alliance_color(self):
-        for alliance, color in [("red", (255, 0, 0)), ("blue", (0, 0, 255))]:
+        for alliance, color in [("red", (127, 0, 0)), ("blue", (0, 0, 127))]:
             with self.subTest(alliance=alliance):
                 colors = self.draw("strip.fill(alliance.color)", alliance=alliance)
 
@@ -135,12 +138,12 @@ class PatternTest(unittest.TestCase):
 
         red, green, blue = colors[0]
         self.assertTrue(red == green == blue)
-        self.assertTrue(0 < red < 128)
+        self.assertTrue(0 < red < 64)
 
     def test_a_chase_moves_groups_of_lit_leds_along(self):
         self.layout = [("ring", 1), ("side", 8)]
         lit, dark = (9, 0, 0), (0, 0, 0)
-        line = 'strip["side"].chase((9, 0, 0), time, speed=2, length=1, gap=3)'
+        line = 'strip["side"].chase((18, 0, 0), time, speed=2, length=1, gap=3)'
 
         self.assertEqual(self.draw(line, time=0.0), [dark] + [lit, dark, dark, dark] * 2)
         self.assertEqual(self.draw(line, time=0.5), [dark] + [dark, lit, dark, dark] * 2)
@@ -148,13 +151,13 @@ class PatternTest(unittest.TestCase):
 
     def test_a_chase_on_the_whole_strip_runs_from_one_section_into_the_next(self):
         lit, dark = (9, 0, 0), (0, 0, 0)
-        line = "strip.chase((9, 0, 0), time, speed=1, length=2, gap=2)"
+        line = "strip.chase((18, 0, 0), time, speed=1, length=2, gap=2)"
 
         self.assertEqual(self.draw(line, time=1.0), [dark, lit, lit, dark, dark])
 
     def test_a_chase_with_a_speed_below_zero_runs_the_other_way(self):
         lit, dark = (9, 0, 0), (0, 0, 0)
-        line = "strip.chase((9, 0, 0), time, speed=-1, length=2, gap=2)"
+        line = "strip.chase((18, 0, 0), time, speed=-1, length=2, gap=2)"
 
         self.assertEqual(self.draw(line, time=1.0), [lit, dark, dark, lit, lit])
 
@@ -162,26 +165,31 @@ class PatternTest(unittest.TestCase):
         line = 'strip["ring"].pulse((200, 100, 0), time, seconds=4)'
         brightness = [self.draw(line, time=time)[0] for time in (0.0, 1.0, 2.0, 3.0, 4.0)]
 
-        full, middle, dim = (200, 100, 0), (110, 55, 0), (20, 10, 0)
+        full, middle, dim = (100, 50, 0), (55, 27, 0), (10, 5, 0)
         self.assertEqual(brightness, [full, middle, dim, middle, full])
 
     def test_a_rainbow_spreads_every_hue_out_and_moves_along(self):
-        red, green, blue = (255, 0, 0), (0, 255, 0), (0, 0, 255)
+        red, green, blue = (127, 0, 0), (0, 127, 0), (0, 0, 127)
         line = 'strip["side"].rainbow(time, seconds=6)'
 
         self.assertEqual(self.draw(line, time=0.0)[2:], [red, green, blue])
-        pink, lime, sky = (255, 0, 153), (153, 255, 0), (0, 153, 255)
+        pink, lime, sky = (127, 0, 76), (76, 127, 0), (0, 76, 127)
         self.assertEqual(self.draw(line, time=0.6)[2:], [pink, lime, sky])
         self.assertEqual(self.draw(line, time=2.0)[2:], [blue, red, green])
         self.assertEqual(self.draw(line, time=6.0)[2:], [red, green, blue])
 
-    def test_a_changed_pattern_file_is_used_the_next_time_it_loads(self):
-        self.draw('strip["ring"].fill((1, 1, 1))')
+    def test_a_rainbow_can_be_darker(self):
+        line = 'strip["side"].rainbow(time, brightness=0.6)'
 
-        self.assertEqual(self.draw('strip["ring"].fill((2, 2, 2))')[0], (2, 2, 2))
+        self.assertEqual(self.draw(line)[2:], [(76, 0, 0), (0, 76, 0), (0, 0, 76)])
+
+    def test_a_changed_pattern_file_is_used_the_next_time_it_loads(self):
+        self.draw('strip["ring"].fill((2, 2, 2))')
+
+        self.assertEqual(self.draw('strip["ring"].fill((4, 4, 4))')[0], (2, 2, 2))
 
     def test_a_color_with_fractions_is_rounded(self):
-        self.assertEqual(self.draw('strip["ring"].fill((0, 127.6, 0.2))')[0], (0, 128, 0))
+        self.assertEqual(self.draw('strip["ring"].fill((0, 127.6, 0.2))')[0], (0, 64, 0))
 
     def test_a_pattern_cannot_skip_the_color_check(self):
         for line in [
@@ -194,7 +202,7 @@ class PatternTest(unittest.TestCase):
                 frame = self.draw_frame(line)
 
                 self.assertIsNotNone(frame.error)
-                self.assertEqual(frame.colors, [(255, 0, 0)] * 5)
+                self.assertEqual(frame.colors, [(127, 0, 0)] * 5)
 
 
 if __name__ == "__main__":

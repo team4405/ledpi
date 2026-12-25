@@ -50,15 +50,14 @@ class NoConnectionTest(unittest.TestCase):
 
 class UnknownModeTest(unittest.TestCase):
     def test_purple_and_yellow_blocks_show_for_a_mode_that_is_not_in_the_mode_list(self):
-        engine = Engine(load_season(REPO / "season"))
+        engine = Engine(Season([], [{"name": "side", "leds": 12}], {}))
 
         for mode in ["NOT_IN_THE_LIST", "ready", ""]:
             with self.subTest(mode=mode):
                 colors = engine.draw(mode, "red", connected=True, time=1.5).colors
 
-                purple, yellow = (128, 0, 255), (255, 200, 0)
-                self.assertEqual(colors[:12], [purple] * 4 + [yellow] * 4 + [purple] * 4)
-                self.assertEqual(set(colors), {purple, yellow})
+                purple, yellow = (64, 0, 127), (127, 100, 0)
+                self.assertEqual(colors, [purple] * 4 + [yellow] * 4 + [purple] * 4)
 
 
 class SectionTestTest(unittest.TestCase):
@@ -78,9 +77,12 @@ class SectionTestTest(unittest.TestCase):
 
 
 class FallbackTest(unittest.TestCase):
-    """Uses a small season with one good pattern and one that a test can break."""
+    """Uses a small season with one good pattern and one that a test can break.
 
-    GOOD = "def draw(strip, alliance, time):\n    strip.fill((0, 9, 0))\n"
+    The strip shows half of each number in a color, because of the brightness limit.
+    """
+
+    GOOD = "def draw(strip, alliance, time):\n    strip.fill((0, 18, 0))\n"
 
     def load(self, broken):
         folder = tempfile.TemporaryDirectory()
@@ -105,10 +107,10 @@ class FallbackTest(unittest.TestCase):
             with self.subTest(crash=name):
                 self.load(source)
 
-                red, blue = (255, 0, 0), (0, 0, 255)
+                red, blue = (127, 0, 0), (0, 0, 127)
                 self.assertEqual(self.draw("TELEOP", "red").colors, [red] * 5)
                 self.assertEqual(self.draw("TELEOP", "blue").colors, [blue] * 5)
-                self.assertEqual(self.draw("TELEOP", None).colors, [(64, 64, 64)] * 5)
+                self.assertEqual(self.draw("TELEOP", None).colors, [(32, 32, 32)] * 5)
                 self.assertEqual(self.draw("AUTO").colors, [(0, 9, 0)] * 5)
 
     # Crashes only for the red alliance, so a test can tell if it was tried again.
@@ -116,7 +118,7 @@ class FallbackTest(unittest.TestCase):
 def draw(strip, alliance, time):
     if alliance.name == "red":
         oops
-    strip.fill((0, 0, 9))
+    strip.fill((0, 0, 18))
 """
 
     def test_a_crash_is_reported_once(self):
@@ -129,7 +131,7 @@ def draw(strip, alliance, time):
         self.assertEqual({frame.fallback for frame in frames}, {True})
 
     def test_a_pattern_that_crashed_is_tried_again_only_when_the_mode_changes(self):
-        red, blue, drawn = [(255, 0, 0)] * 5, [(0, 0, 255)] * 5, [(0, 0, 9)] * 5
+        red, blue, drawn = [(127, 0, 0)] * 5, [(0, 0, 127)] * 5, [(0, 0, 9)] * 5
         for name, other_mode in [("known", "AUTO"), ("unknown", "NOT_IN_THE_LIST")]:
             with self.subTest(other_mode=name):
                 self.load(self.CRASHES_FOR_RED)
@@ -152,7 +154,7 @@ def draw(strip, alliance, time):
         self.engine.give_up("TELEOP")
 
         frame = self.draw("TELEOP", "blue")
-        self.assertEqual(frame.colors, [(0, 0, 255)] * 5)
+        self.assertEqual(frame.colors, [(0, 0, 127)] * 5)
         self.assertTrue(frame.fallback)
         self.assertIsNone(frame.error)
         self.draw("AUTO")

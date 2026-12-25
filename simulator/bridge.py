@@ -5,6 +5,7 @@ from functools import wraps
 from pathlib import Path
 
 from engine import Engine, Mistake, Season, load_layout, load_modes, load_pattern, pattern_path
+from engine.limits import MAX_AMPS, MAX_BRIGHTNESS
 
 ROOT = Path(__file__).parents[1]
 SEASON = ROOT / "season"
@@ -35,16 +36,18 @@ def pattern_files():
 
 @_answer
 def start():
-    """Start the engine. Give the page each mode with its pattern, and the sections to draw.
-
-    """
+    """Start the engine. Give the page each mode with its pattern, the sections and the limits."""
     global _engine
     _engine = Engine(Season(load_modes(SEASON), load_layout(SEASON), patterns={}))
     patterns = [
         {"mode": mode, "source": pattern_path(SEASON, mode).read_text(encoding="utf-8")}
         for mode in _engine.season.modes
     ]
-    return {"patterns": patterns, "layout": _engine.season.layout}
+    return {
+        "patterns": patterns,
+        "layout": _engine.season.layout,
+        "limits": {"brightness": MAX_BRIGHTNESS, "amps": MAX_AMPS},
+    }
 
 
 @_answer

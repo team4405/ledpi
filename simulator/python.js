@@ -26,13 +26,16 @@ export async function startPython() {
   };
 
   return {
-    /** What the page needs to begin: each mode with its pattern's source, and the layout. */
+    /** What the page needs to begin: each mode with its source, the layout and the limits. */
     setup,
     /**
      * Ask for one frame. Wait for the answer before asking again.
      *
      * The answer is the engine's frame:
-     * - colors: the color of every LED.
+     * - colors: the color of every LED, inside the limits.
+     * - amps: the estimated current for those colors.
+     * - needed_amps: the same, before the current limit dimmed the frame.
+     * - dimmed: true if the current limit dimmed the frame.
      * - fallback: true while the fallback shows in place of a pattern that crashed.
      * - error: the engine's message about the crash, only once for each crash.
      *
