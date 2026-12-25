@@ -1,0 +1,16 @@
+# The parts of WPILib 2027 that the Java files need. This command gets them:
+#
+#     curl --config tests/wpilib-2027.txt
+#
+# For a newer WPILib, change every address here, the names and checksums in
+# tests/java_tools.py, and the version in README.md.
+location
+fail
+fail-early
+create-dirs
+output-dir = ".wpilib-2027"
+remote-name-all
+url = "https://frcmaven.wpi.edu/artifactory/release/org/wpilib/ntcore/ntcore-java/2027.1-1.0-beta/ntcore-java-2027.1-1.0-beta.jar"
+url = "https://frcmaven.wpi.edu/artifactory/release/org/wpilib/wpilibj/wpilibj-java/2027.1-1.0-beta/wpilibj-java-2027.1-1.0-beta.jar"
+url = "https://frcmaven.wpi.edu/artifactory/release/org/wpilib/wpimath/wpimath-java/2027.1-1.0-beta/wpimath-java-2027.1-1.0-beta.jar"
+url = "https://frcmaven.wpi.edu/artifactory/release/org/wpilib/wpiutil/wpiutil-java/2027.1-1.0-beta/wpiutil-java-2027.1-1.0-beta.jar"

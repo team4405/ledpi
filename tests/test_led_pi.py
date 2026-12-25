@@ -19,6 +19,7 @@ from tests.leds import ALLIANCE, DRAW, GREEN, LAYOUT, REPO, SECONDS, Command, Le
 
 RED, BLUE = (127, 0, 0), (0, 0, 127)
 UNKNOWN_ALLIANCE = (32, 32, 32)
+PURPLE_AND_YELLOW = {(64, 0, 127), (127, 100, 0)}  # The unknown mode.
 
 
 class RobotTest(LedPiTest):
@@ -85,16 +86,41 @@ class RobotTest(LedPiTest):
 
         robot.type("REDY")
 
-        purple_and_yellow = {(64, 0, 127), (127, 100, 0)}
-        leds.wait_for("the unknown mode", lambda lines: purple_and_yellow in leds.frames())
+        leds.wait_for("the unknown mode", lambda lines: PURPLE_AND_YELLOW in leds.frames())
 
-    def test_it_records_the_version_of_the_mode_list(self):
+    def test_a_robot_with_the_same_mode_list_gets_no_warning(self):
         self.write_patterns(READY=GREEN)
         leds, robot = self.start_leds(), self.start_robot()
 
-        leds.wait_for_text("The robot's mode list is version 'pretend'.")
+        leds.wait_for_text("The robot has the same mode list.")
+        robot.type("READY")
+        leds.wait_for_color(0, 127, 0)
+        self.assertEqual(leds.count("Warning"), 0)
+
+    def test_a_robot_with_an_old_mode_list_gets_a_warning_and_the_modes_still_show(self):
+        self.write_patterns(TELEOP=ALLIANCE, AIMING=ALLIANCE)
+        robot = self.start_robot()
+        robot.wait_for_text("The pretend robot is running.")
+        # AIMING has a new name, and the robot doesn't know that.
+        self.write_patterns(TELEOP=ALLIANCE, READY=GREEN)
+        leds = self.start_leds()
+
+        leds.wait_for_text("Warning: the robot has another mode list.")
+        robot.type("TELEOP")
+        robot.type("red")
+        leds.wait_for_color(*RED)
+        robot.type("AIMING")
+        leds.wait_for("the unknown mode", lambda lines: PURPLE_AND_YELLOW in leds.frames())
+        robot.type("READY")
+        leds.wait_for_color(0, 127, 0)
+        self.assertEqual(leds.count("Warning"), 1)
+
+        # Someone copies the new list into the robot code.
         robot.kill()
         leds.wait_for_text("The connection to the robot dropped.")
+        self.start_robot()
+        leds.wait_for_text("The robot has the same mode list.")
+        self.assertEqual(leds.count("Warning"), 1)
 
 
 class Robot2027Test(LedPiTest):
@@ -630,6 +656,13 @@ class RealStripTest(LedPiTest):
 
 
 class StopTest(LedPiTest):
+    def setUp(self):
+        super().setUp()
+        if hasattr(signal, "SIGHUP"):
+            # Under nohup, the program would ignore this signal too. With a handler here, it doesn't.
+            old = signal.signal(signal.SIGHUP, lambda *_: None)
+            self.addCleanup(signal.signal, signal.SIGHUP, old)
+
     @unittest.skipIf(os.name == "nt", "Windows has no nohup.")
     def test_it_goes_on_without_its_terminal_if_someone_asked_for_that(self):
         self.write_patterns(TELEOP=ALLIANCE)

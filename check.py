@@ -17,20 +17,13 @@ check_python()
 import os
 from pathlib import Path
 
-from season_check import check_season
+from season_check import check_season, show
 
 SEASON = Path(__file__).resolve().parent / "season"
 
 
 def count(items, word):
     return f"{len(items)} {word}{'' if len(items) == 1 else 's'}"
-
-
-def show(name, number, problem):
-    """Print one problem, with the file and the line first."""
-    line = f", line {problem.line}" if problem.line else ""
-    text = problem.text.replace("\n", "\n    ")
-    print(f"\n{name} {number}: {problem.file}{line}\n    {text}")
 
 
 def mark_on_github(problem):

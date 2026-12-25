@@ -6,34 +6,17 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import unittest
-from pathlib import Path
 
+from tests.season_commands import ON_A_LAPTOP, REPO, SeasonCommandTest
 from tests.seasons import write_season
-
-REPO = Path(__file__).parents[1]
-ON_A_LAPTOP = [sys.executable, str(REPO / "tests" / "laptop.py")]
 
 LAYOUT = [{"name": "ring", "leds": 3}, {"name": "side", "leds": 5}]
 DRAW = "def draw(strip, alliance, time):\n"
 GOOD = f"{DRAW}    strip.fill(alliance.color)\n"
 
 
-class CheckTest(unittest.TestCase):
-    """Runs the command in a copy of the repo, with a small season."""
-
-    def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.repo = Path(folder.name) / "ledpi"
-        no_cache = shutil.ignore_patterns("__pycache__")
-        for name in ["engine", "led_pi", "season_check"]:
-            shutil.copytree(REPO / name, self.repo / name, ignore=no_cache)
-        shutil.copy(REPO / "check.py", self.repo)
-        self.season = self.repo / "season"
-        self.season.mkdir()
-
+class CheckTest(SeasonCommandTest):
     def check(self, patterns, **files):
         """Check a season with these patterns. Return the exit code and what the command says.
 
@@ -43,21 +26,9 @@ class CheckTest(unittest.TestCase):
         for name, source in files.items():
             # With the invisible mark that some Windows editors put first.
             (self.season / f"{name}.py").write_text(source, encoding="utf-8-sig")
-        return self.run_command()
-
-    def run_command(self, **env):
-        """Run the command as on a laptop. env: environment variables to change."""
-        done = subprocess.run(
-            [*ON_A_LAPTOP, str(self.repo / "check.py")],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            # GitHub sets this one when it runs the tests.
-            env={**os.environ, "GITHUB_ACTIONS": "", **env},
-            encoding="utf-8",
-            timeout=60,
-        )
-        self.assertNotIn("Traceback", done.stdout)
-        return done.returncode, done.stdout
+        if "modes" not in files:  # Without this, the Java file would be a problem too.
+            self.make_java()
+        return self.run_command("check.py")
 
     def test_a_good_season_is_safe(self):
         code, text = self.check({"AUTO": GOOD, "READY": GOOD})
@@ -355,7 +326,7 @@ MODES = [
             },
         )
 
-        code, text = self.run_command(GITHUB_ACTIONS="true")
+        code, text = self.run_command("check.py", GITHUB_ACTIONS="true")
 
         self.assertEqual(code, 1, text)
         commands = [line for line in text.splitlines() if line.startswith("::")]
@@ -400,7 +371,7 @@ MODES = [
     def test_a_folder_without_a_season(self):
         shutil.rmtree(self.season)
 
-        code, text = self.run_command()
+        code, text = self.run_command("check.py")
 
         self.assertEqual(code, 1, text)
         self.assertIn("Python can't find the file modes.py.", text)
@@ -433,7 +404,7 @@ class OldPythonTest(unittest.TestCase):
 
     def test_an_old_python_can_read_the_whole_file(self):
         # It has to, before it can say that it is old. tests/test_simulate.py says more.
-        for file in ["check.py", "led_pi/__init__.py", "led_pi/needs.py"]:
+        for file in ["check.py", "make_java.py", "led_pi/__init__.py", "led_pi/needs.py"]:
             with self.subTest(file=file):
                 source = (REPO / file).read_text(encoding="utf-8")
 

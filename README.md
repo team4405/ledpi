@@ -119,7 +119,7 @@ One command says if the season is safe to use. Run it before you hand in a chang
 
 It draws every pattern for both alliances, and for when the alliance isn't known yet. It takes a few seconds, and it lists everything it finds:
 
-- **A problem** has to be fixed. A mode has no pattern, a pattern has no mode, a mode's name is repeated or doesn't work in Java, a pattern crashes, never ends or flashes too fast, or the settings have a mistake.
+- **A problem** has to be fixed. A mode has no pattern, a pattern has no mode, a mode's name is repeated or doesn't work in Java, [the Java file](#connect-the-robot-code) doesn't match the mode list, a pattern crashes, never ends or flashes too fast, or the settings have a mistake.
 - **A warning** is something to know. The current limit dims the pattern, so it looks darker on the robot.
 
 Each one names the file, the line if there is one, and what to do. The same command runs on every pull request, and the log of that check lists every problem.
@@ -211,11 +211,77 @@ The robot is the NetworkTables server, and the LED Pi is a client. The robot cod
 | `/LEDs/alliance` | `red` or `blue`, in small letters. Send `unknown` until the robot knows its alliance |
 | `/LEDs/modeListVersion` | The version of the robot's copy of the mode list |
 
-The names are also in `led_pi/topics.py`. Change them in both places.
+The names are also in `led_pi/topics.py` and `java/leds/Leds.java`. Change them in all three places. The next section has Java code that sends them.
+
+## Connect the robot code
+
+The folder `java/leds` has two Java files for the robot code:
+
+| File | What it is |
+| --- | --- |
+| `LedMode.java` | Every mode and the mode list's version. A command makes it, so don't change it by hand |
+| `Leds.java` | An example that picks one mode and sends it |
+
+They need WPILib 2027. We test them with the version `2027.1-1.0-beta`.
+
+### Add them to the robot code
+
+1. Copy the whole folder `java/leds` into the robot code's folder `src/main/java`. The robot code then has `src/main/java/leds/Leds.java`. You don't have to change the `package` line.
+2. In `Robot.java`, add `import leds.Leds;` at the top.
+3. Make one `Leds`, and call `update` in `robotPeriodic`:
+
+   ```java
+   private final Leds leds = new Leds();
+
+   @Override
+   public void robotPeriodic() {
+     leds.update(isAiming, isReady);
+   }
+   ```
+
+   `isAiming` and `isReady` are yours. Each one is `true` or `false`, and your code knows when the robot is aiming or ready.
+
+### Choose which mode wins
+
+The method `pickMode` in `Leds.java` is the only place that picks a mode. It looks at one thing after another, and the first one that fits wins. To add a mode, add an `if` at the right place.
+
+Make your changes in the robot code's copy of `Leds.java`, and set `LOW_BATTERY_VOLTS` for your robot there. The copy in this repo stays an example. Change it only if a mode that it uses gets another name or goes away.
+
+| Order | Mode | When |
+| --- | --- | --- |
+| 1 | `LOW_BATTERY` | The robot is disabled, and its voltage has been low for 2 seconds |
+| 2 | `DISABLED` | The robot is disabled |
+| 3 | `READY` | `isReady` is true |
+| 4 | `AIMING` | `isAiming` is true |
+| 5 | `AUTO` | The robot drives by itself |
+| 6 | `TELEOP` | Nothing above fits |
+
+### After the mode list changes
+
+1. Make `LedMode.java` again. You need Python 3.10 or newer, and you don't need internet.
+
+   | Your computer | Command |
+   | --- | --- |
+   | Windows | `py make_java.py` |
+   | Mac | `python3 make_java.py` |
+
+2. Hand in `java/leds/LedMode.java` with your change. [The check](#check-your-season) fails if it doesn't match the mode list.
+3. Copy only that file into the robot code. If the robot code uses a mode that is gone, it doesn't compile, and Java shows you the line.
+
+A test here compiles this repo's `Leds.java` too. If it fails because a mode is gone, change that name in `java/leds/Leds.java`. The tests that run the example are only for the starter's modes, so they are skipped after that.
+
+The version is a short code that is made from the names of the modes. The order of the modes doesn't change it, because the robot sends a name. Comments and spacing don't change it either.
+
+If the robot has another version than the LED Pi, the LED Pi writes a warning in its log. Every mode that is in both lists still works.
 
 ## Run the tests
 
-You need Python 3.12 or newer. Set up once. This makes two private folders for the test tools, so nothing else on your computer changes except a browser that the tests use. The second folder is for one test, which acts as a robot with the 2027 control system. Without it, that test is skipped on your computer. It always runs on a pull request.
+You need Python 3.12 or newer. Set up once. This makes private folders for the test tools, so nothing else on your computer changes except a browser that the tests use. Two of the folders are only for a few tests:
+
+- `.venv-2027` is for the test that acts as a robot with the 2027 control system.
+- `.wpilib-2027` is for the test that compiles the Java files with WPILib 2027. That test also needs Java 25. The tests that run `Leds.java` need Java 17 or newer. The tests use the Java in `JAVA_HOME`. Without that, they use the one that the command `javac` starts.
+
+If one of these is missing, its tests are skipped on your computer. They always run on a pull request.
 
 On Mac or Linux:
 
@@ -226,6 +292,7 @@ python -m pip install -r requirements-dev.txt
 python -m playwright install chromium
 python -m venv .venv-2027
 .venv-2027/bin/python -m pip install -r requirements-2027.txt
+curl --config tests/wpilib-2027.txt
 ```
 
 On Windows, in Command Prompt:
@@ -237,6 +304,7 @@ python -m pip install -r requirements-dev.txt
 python -m playwright install chromium
 python -m venv .venv-2027
 .venv-2027\Scripts\python -m pip install -r requirements-2027.txt
+curl --config tests/wpilib-2027.txt
 ```
 
 Then run every test with one command:
@@ -257,6 +325,8 @@ In a new terminal, run the `activate` line again first. The same tests run on ev
 | `simulate.py` | The command that opens the simulator |
 | `check.py` | The command that checks the season |
 | `season_check/` | How the check works |
+| `java/leds/` | The Java files for the robot code |
+| `make_java.py` | The command that makes `LedMode.java` from the mode list |
 | `run_leds.py` | The program that runs the LEDs, on the LED Pi or on a laptop |
 | `led_pi/` | How that program works |
 | `pretend_robot.py` | The command that acts as the robot |

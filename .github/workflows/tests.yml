@@ -56,6 +56,16 @@ jobs:
           python -m venv .venv-2027
           .venv-2027/bin/python -m pip install -r requirements-2027.txt
 
+      # The same goes for these two. The tests compile the Java files with WPILib 2027.
+      - name: Get Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Get the WPILib 2027 files
+        run: curl --config tests/wpilib-2027.txt
+
       - name: Run all tests
         run: python -m unittest -v
 

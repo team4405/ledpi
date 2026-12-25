@@ -19,6 +19,7 @@ import ntcore
 
 from engine import Mistake, load_modes
 from led_pi import topics
+from led_pi.mode_list import find_version
 from led_pi.settings import ROBOT_PORT
 
 SEASON = Path(__file__).resolve().parent / "season"
@@ -66,7 +67,7 @@ def main():
         network.getStringTopic(name).publish().set
         for name in (topics.MODE, topics.ALLIANCE, topics.MODE_LIST_VERSION)
     ]
-    send_version("pretend")
+    send_version(find_version(modes))
 
     print("The pretend robot is running. Type a number or a name, then press Enter.\n")
     for number, mode in enumerate(modes, start=1):

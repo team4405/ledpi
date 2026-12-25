@@ -7,7 +7,7 @@ from collections import Counter
 class Log:
     """The LED Pi runs for hours, and the same pattern can crash each time its mode comes back.
 
-    So a problem is printed the first time, the 10th time, the 100th time and so on.
+    So record prints a problem the first time, the 10th time, the 100th time and so on.
     """
 
     def __init__(self):
@@ -24,7 +24,7 @@ class Log:
             self.say(f"{problem}\nThis has now happened {count} times.")
 
     def say(self, text):
-        """Print something that isn't a problem."""
+        """Print this every time."""
         if sys.stdout.isatty():
             text = f"\x1b[J{text}"  # Clears the drawing of the pretend strip.
         try:

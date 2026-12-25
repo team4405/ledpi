@@ -26,6 +26,10 @@ _Avoid_: Default pattern, error pattern
 The one list of every mode in a season. The robot code's copy is made from it.
 _Avoid_: Enum, state table
 
+**Mode list version**:
+A short code made from the names in a mode list. The robot sends the version of its copy, so the LED Pi notices when the two lists are different.
+_Avoid_: Release, season version
+
 ### The strip
 
 **Section**:

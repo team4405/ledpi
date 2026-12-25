@@ -1,7 +1,7 @@
 """What the robot sends to the LED Pi over NetworkTables.
 
 These names are the only thing that the robot code and this repo have to agree on.
-README.md lists them too, for the robot code. Change them in both places.
+README.md and java/leds/Leds.java have them too. Change them in all three places.
 
 Each one is a string topic. The robot is the NetworkTables server.
 """

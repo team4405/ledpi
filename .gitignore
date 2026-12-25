@@ -1,4 +1,5 @@
 .venv/
 .venv-2027/
+.wpilib-2027/
 __pycache__/
 .DS_Store

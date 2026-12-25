@@ -19,43 +19,52 @@ JAVA_WORDS = set(
 )
 
 
-def check_names(folder, modes, files):
-    """Return every Problem with the names of the modes and the pattern files.
+def check_names(folder, modes):
+    """Return every Problem with the names in the mode list."""
+    file = f"{folder.name}/modes.py"
+    if not modes:
+        return [Problem(file, None, "The mode list is empty. Add at least one mode.")]
 
-    modes: every name in the mode list.
+    lines = _find_lines(folder / "modes.py")
+    problems = []
+    first_modes = {}  # The first mode that uses each pattern file.
+    for mode in dict.fromkeys(modes):
+        places = lines.get(mode, [None])  # None if the name isn't in quotes in the file.
+        first, last = places[0], places[-1]
+        if modes.count(mode) > 1:
+            text = f"The mode {mode!r} is in the list more than once. Keep only one."
+            problems.append(Problem(file, last, text))
+        if wrong := _find_wrong_name(mode):
+            problems.append(Problem(file, first, f"{mode!r} can't be a mode's name. {wrong}"))
+        pattern = pattern_path(folder, mode).name
+        if (other := first_modes.setdefault(pattern, mode)) != mode:
+            text = (
+                f"The modes {other!r} and {mode!r} have the same pattern, {pattern}. "
+                "Capital letters don't make a new name. Change one of them."
+            )
+            problems.append(Problem(file, first, text))
+    return problems
+
+
+def check_patterns(folder, modes, files):
+    """Return a Problem for each mode without a pattern, and each pattern without a mode.
+
     files: the path of every pattern file.
     """
-    mode_file = f"{folder.name}/modes.py"
-    if not modes:
-        return [Problem(mode_file, None, "The mode list is empty. Add at least one mode.")]
-
     needed = {mode: pattern_path(folder, mode).name for mode in dict.fromkeys(modes)}
     there = {path.name for path in files}  # Exact, because the LED Pi cares about capitals.
     unused = sorted(there - set(needed.values()))
     lines = _find_lines(folder / "modes.py")
 
     problems = []
-    first_modes = {}  # The first mode that uses each file.
     for mode, file in needed.items():
-        places = lines.get(mode, [])
-        first, last = (places[0], places[-1]) if places else (None, None)
-        if modes.count(mode) > 1:
-            text = f"The mode {mode!r} is in the list more than once. Keep only one."
-            problems.append(Problem(mode_file, last, text))
-        if wrong := _find_wrong_name(mode):
-            problems.append(Problem(mode_file, first, f"{mode!r} can't be a mode's name. {wrong}"))
-        if (other := first_modes.setdefault(file, mode)) != mode:
-            text = (
-                f"The modes {other!r} and {mode!r} have the same pattern, {file}. "
-                "Capital letters don't make a new name. Change one of them."
-            )
-            problems.append(Problem(mode_file, first, text))
         if file not in there:
             text = f"The mode {mode!r} has no pattern."
-            if not wrong:
+            if not _find_wrong_name(mode):
                 text += f" It needs the file {folder.name}/patterns/{file}."
                 text += did_you_mean(file, unused)
-            problems.append(Problem(mode_file, first, text))
+            line = lines.get(mode, [None])[0]
+            problems.append(Problem(f"{folder.name}/modes.py", line, text))
 
     missing = set(needed.values()) - there
     for file in unused:

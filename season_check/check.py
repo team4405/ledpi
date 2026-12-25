@@ -9,7 +9,8 @@ from pathlib import Path
 
 from engine import built_in, pattern_path
 from engine.limits import MAX_AMPS, MAX_FLASHES_PER_SECOND
-from season_check.names import check_names
+from season_check.java_file import check_java_file
+from season_check.names import check_names, check_patterns
 from season_check.problem import Problem
 from season_check.runner import Stopped, Stuck, run
 
@@ -44,24 +45,37 @@ def check_season(folder):
             raise
 
 
+def read_mode_list(folder):
+    """Return the names in the mode list, and every Problem with it.
+
+    The names are None if the file can't be read.
+    """
+    folder = Path(folder).absolute()
+    modes, problem = _read_list(folder, "modes", "modes.py", "The mode list")
+    problems = [problem] if problem else []
+    if modes or not problem:
+        problems += check_names(folder, modes)
+    return modes, problems
+
+
 def _find_problems(folder, pool):
     lists = [
-        pool.submit(_read_list, folder, "modes", "modes.py", "The mode list"),
+        pool.submit(read_mode_list, folder),
         pool.submit(_read_list, folder, "layout", "layout.py", "The layout"),
         pool.submit(_read_list, folder, "settings", "settings.py", "The settings file"),
     ]
-    (modes, modes_problem), (layout, layout_problem), (_, settings_problem) = [
+    (modes, problems), (layout, layout_problem), (_, settings_problem) = [
         answer.result() for answer in lists
     ]
-    problems = [
-        problem for problem in (modes_problem, layout_problem, settings_problem) if problem
-    ]
+    if not problems:  # A mode list with a problem can't make a Java file.
+        problems += check_java_file(folder, modes)
+    problems += [problem for problem in (layout_problem, settings_problem) if problem]
 
     files = sorted(
         path for path in (folder / "patterns").glob("*.py") if not path.name.startswith(".")
     )
-    if modes or not modes_problem:
-        problems += check_names(folder, modes, files)
+    if modes:
+        problems += check_patterns(folder, modes, files)
     if layout_problem:
         return problems
 
