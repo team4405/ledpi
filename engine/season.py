@@ -20,7 +20,7 @@ def load_season(folder):
     folder = Path(folder)
     modes = load_modes(folder)
     layout = load_layout(folder)
-    patterns = {mode: _load_pattern(pattern_path(folder, mode)) for mode in modes}
+    patterns = {mode: load_pattern(folder, mode) for mode in modes}
     return Season(modes, layout, patterns)
 
 
@@ -39,7 +39,9 @@ def pattern_path(folder, mode):
     return Path(folder) / "patterns" / f"{mode.lower()}.py"
 
 
-def _load_pattern(path):
+def load_pattern(folder, mode):
+    """Read only one mode's pattern."""
+    path = pattern_path(folder, mode)
     names = _run(path)
     if "draw" not in names:
         raise ValueError(f"{path.name} needs a function named draw.")

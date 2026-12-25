@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from engine.alliance import ALLIANCES
 from engine.strip import Strip
 
 
@@ -26,5 +27,5 @@ class Engine:
         """
         strip = Strip(self.season.layout)
         if connected:
-            self.season.patterns[mode](strip, alliance, time)
+            self.season.patterns[mode](strip, ALLIANCES[alliance], time)
         return Frame(list(strip.colors))

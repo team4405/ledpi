@@ -11,6 +11,7 @@ const REPO = new URL("../", import.meta.url);
 // Pattern files are found through the mode list.
 const FILES = [
   "engine/__init__.py",
+  "engine/alliance.py",
   "engine/engine.py",
   "engine/season.py",
   "engine/strip.py",

@@ -19,7 +19,10 @@ REPO = Path(__file__).parents[1]
 START_TIMEOUT = 30_000
 
 # Most tests use this small season, so students can change the real one freely.
-LAYOUT = [("ring", 3), ("side", 5)]
+LAYOUT = [
+    {"name": "ring", "leds": 3, "center": (50, 80), "radius": 15},
+    {"name": "side", "leds": 5, "start": (0, 0), "end": (0, 100)},
+]
 PATTERN = """\
 COLOR = (0, 255, 0)
 
@@ -28,6 +31,11 @@ def draw(strip, alliance, time):
     strip["ring"].fill(COLOR)
     strip["side"].fill(COLOR)
 """
+OTHER_PATTERN = """\
+def draw(strip, alliance, time):
+    strip.fill(alliance.color)
+"""
+DARK = (0, 0, 0)
 GREEN = (0, 255, 0)
 RED = (255, 0, 0)
 BLUE = (0, 0, 255)
@@ -66,13 +74,16 @@ class SimulatorTest(unittest.TestCase):
         self.editor = self.page.get_by_label("Pattern for AIMING")
         self.message = self.page.get_by_role("status")
 
-    def open_simulator(self, pattern=PATTERN):
-        """Open the simulator with the small season."""
+    def open_simulator(self, pattern=PATTERN, layout=LAYOUT):
+        """Open the simulator with the small season, and wait until it is ready."""
+        self.open_small_season(pattern, layout)
+        expect(self.editor).to_be_enabled(timeout=START_TIMEOUT)
+
+    def open_small_season(self, pattern, layout):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        write_season(folder.name, LAYOUT, {"AIMING": pattern})
+        write_season(folder.name, layout, {"AIMING": pattern, "TELEOP": OTHER_PATTERN})
         self.open_page(Path(folder.name))
-        expect(self.editor).to_be_enabled(timeout=START_TIMEOUT)
 
     def open_page(self, season):
         """Serve the simulator with this season, and open it."""
@@ -83,12 +94,34 @@ class SimulatorTest(unittest.TestCase):
         self.site = f"http://127.0.0.1:{server.server_port}/"
         self.page.goto(self.site + "simulator/")
 
+    def choose(self, name):
+        """Click the control with this name, such as TELEOP or Red."""
+        self.page.get_by_role("radio", name=name, exact=True).check()
+
     def strip(self):
         """The color of every LED in the drawing, in order."""
         found = self.page.locator(".led").evaluate_all(
             "leds => leds.map(led => getComputedStyle(led).backgroundColor)"
         )
         return [tuple(map(int, color[4:-1].split(","))) for color in found]
+
+    def expect_places(self, places):
+        """Check where the LEDs are, in the layout's own units.
+
+        The first two places must be different, because they set the scale.
+        """
+        found = []
+        for led in self.page.locator(".led").all():
+            box = led.bounding_box()
+            found.append(complex(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2))
+        wanted = [complex(right, -up) for right, up in places]  # A page counts down, not up.
+        self.assertEqual(len(found), len(wanted))
+        scale = (found[1] - found[0]) / (wanted[1] - wanted[0])
+        self.assertAlmostEqual(scale.imag, 0, delta=0.05)  # Not turned.
+        self.assertGreater(scale.real, 0)  # Not upside down.
+        for led, (at, want) in enumerate(zip(found, wanted)):
+            distance = abs((at - found[0]) / scale - (want - wanted[0]))
+            self.assertLess(distance, 1, f"LED {led} is in the wrong place.")
 
     def expect_strip(self, colors, timeout=5):
         """Wait for the drawing to show these colors."""
@@ -106,18 +139,123 @@ class SimulatorTest(unittest.TestCase):
     def test_it_runs_the_real_season_and_engine_files(self):
         season = REPO / "season"
         engine = Engine(load_season(season))
-        mode = engine.season.modes[0]
         # Stop the page's clock, so a moving pattern can be compared too.
         self.page.add_init_script("performance.now = () => 2500")
 
         self.open_page(season)
 
-        editor = self.page.get_by_label(f"Pattern for {mode}")
-        expect(editor).to_be_enabled(timeout=START_TIMEOUT)
-        source = pattern_path(season, mode).read_text(encoding="utf-8")
-        expect(editor).to_have_value(source)
-        frame = engine.draw(mode=mode, alliance=None, connected=True, time=2.5)
-        self.expect_strip(frame.colors)
+        for mode in engine.season.modes:
+            self.page.get_by_role("radio", name=mode, exact=True).check(timeout=START_TIMEOUT)
+            source = pattern_path(season, mode).read_text(encoding="utf-8")
+            expect(self.page.get_by_label(f"Pattern for {mode}")).to_have_value(source)
+            for name, alliance in [("Red", "red"), ("Blue", "blue"), ("Unknown", None)]:
+                with self.subTest(mode=mode, alliance=alliance):
+                    self.choose(name)
+
+                    frame = engine.draw(mode=mode, alliance=alliance, connected=True, time=2.5)
+                    self.expect_strip(frame.colors)
+
+    def test_changing_the_mode_keeps_the_changes_to_each_pattern(self):
+        self.open_simulator()
+        self.edit("(0, 255, 0)", "(255, 0, 0)")
+
+        self.choose("TELEOP")
+        self.choose("Blue")
+
+        expect(self.page.get_by_label("Pattern for TELEOP")).to_have_value(OTHER_PATTERN)
+        self.expect_strip([BLUE] * 8)
+
+        self.choose("AIMING")
+
+        expect(self.editor).to_have_value(PATTERN.replace("(0, 255, 0)", "(255, 0, 0)"))
+        self.expect_strip([RED] * 8)
+
+    def test_a_mistake_in_one_pattern_leaves_the_other_modes_working(self):
+        self.open_simulator()
+        self.choose("Blue")
+        self.edit("(0, 255, 0)", "(0, 255, 0")
+        expect(self.message).to_contain_text("There is a mistake in your pattern.")
+
+        self.choose("TELEOP")
+
+        expect(self.message).to_be_empty()
+        self.expect_strip([BLUE] * 8)
+
+        self.choose("AIMING")
+
+        # The strip must not go on showing the other mode's colors.
+        expect(self.message).to_contain_text("There is a mistake in your pattern.")
+        self.expect_strip([DARK] * 8)
+
+    def test_a_mistake_for_one_alliance_goes_away_with_the_other(self):
+        self.open_simulator()
+        self.choose("Blue")
+        self.edit('strip["ring"].fill(COLOR)', 'if alliance.name == "red": oops')
+        self.expect_strip([DARK] * 3 + [GREEN] * 5)
+
+        self.choose("Red")
+        expect(self.message).to_contain_text("name 'oops' is not defined")
+        self.choose("Blue")
+
+        expect(self.message).to_be_empty()
+
+    def test_the_drawing_follows_the_layout(self):
+        side = {"name": "side", "leds": 3, "start": (0, 0), "end": (0, 100)}
+        ring = {"name": "ring", "leds": 4, "center": (50, 80), "radius": 15}
+        top, right, bottom, left = (50, 95), (65, 80), (50, 65), (35, 80)
+        for name, layout, places in [
+            ("first", [side, ring], [(0, 0), (0, 50), (0, 100), top, right, bottom, left]),
+            ("longer", [{**side, "leds": 5}], [(0, 0), (0, 25), (0, 50), (0, 75), (0, 100)]),
+            (
+                "moved",
+                [{**side, "end": (40, 0)}, ring],
+                [(0, 0), (20, 0), (40, 0), top, right, bottom, left],
+            ),
+            (
+                "one LED in some sections",
+                [side, {**ring, "leds": 1}, {**side, "name": "dot", "leds": 1, "start": (80, 20)}],
+                [(0, 0), (0, 50), (0, 100), top, (80, 20)],
+            ),
+        ]:
+            with self.subTest(layout=name):
+                self.open_simulator(pattern=OTHER_PATTERN, layout=layout)
+
+                self.expect_places(places)
+                self.expect_strip([RED] * len(places))
+
+        with self.subTest(layout="only one LED"):
+            self.open_simulator(pattern=OTHER_PATTERN, layout=[{**side, "leds": 1}])
+
+            self.assertGreater(self.page.locator(".led").bounding_box()["width"], 5)
+            self.expect_strip([RED])
+
+    def test_a_section_without_a_place_shows_a_message(self):
+        self.open_small_season(PATTERN, layout=[{"name": "side", "leds": 5}])
+
+        expect(self.message).to_contain_text(
+            "The section 'side' needs a place in season/layout.py", timeout=START_TIMEOUT
+        )
+
+    def test_the_page_fits_a_narrow_screen(self):
+        self.page.set_viewport_size({"width": 320, "height": 640})
+
+        self.open_page(REPO / "season")
+
+        expect(self.page.get_by_role("textbox")).to_be_enabled(timeout=START_TIMEOUT)
+        width = self.page.evaluate("document.documentElement.scrollWidth")
+        self.assertLessEqual(width, 320)
+
+    def test_the_controls_work_with_a_keyboard(self):
+        self.open_simulator()
+
+        self.page.keyboard.press("Tab")
+        self.page.keyboard.press("ArrowRight")
+        self.page.keyboard.press("Tab")
+        self.page.keyboard.press("ArrowRight")
+
+        expect(self.page.get_by_role("radio", name="TELEOP")).to_be_checked()
+        expect(self.page.get_by_role("radio", name="Blue")).to_be_checked()
+        self.expect_strip([BLUE] * 8)
 
     def test_everything_comes_from_its_own_site(self):
         self.open_simulator()

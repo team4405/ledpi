@@ -20,7 +20,7 @@ export async function startPython() {
   if (setup.failure) throw new Error(setup.failure);
 
   return {
-    /** What the page needs to begin: the mode, its pattern's source, and the layout. */
+    /** What the page needs to begin: each mode with its pattern's source, and the layout. */
     setup,
     /**
      * Ask for one frame. Wait for the answer before asking again.

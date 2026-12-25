@@ -5,5 +5,10 @@ READY's pattern is patterns/ready.py.
 """
 
 MODES = [
+    "DISABLED",
+    "AUTO",
+    "TELEOP",
+    "AIMING",
     "READY",
+    "LOW_BATTERY",
 ]

@@ -16,11 +16,36 @@ You need Python 3.11 or newer, and a copy of this repo.
    ```
 
 3. Open <http://127.0.0.1:8000/simulator/> in your browser.
-4. Change the numbers in `COLOR` and watch the strip.
+4. Pick a mode and an alliance. Change the pattern and watch the strip.
 
 Opening `index.html` by double-clicking it doesn't work. The page needs the web server.
 
 To stop the server, press Ctrl+C in the terminal.
+
+## Write a pattern
+
+Each mode has one pattern, in `season/patterns/`. A pattern is a function named `draw`. It runs many times each second and gives every section its color for that moment.
+
+```python
+def draw(strip, alliance, time):
+    strip.fill(alliance.color)
+    strip["ring"].pulse((0, 255, 0), time)
+```
+
+- `strip` is the whole strip. `strip["ring"]` is one section. The section names are in `season/layout.py`.
+- `alliance.color` is red or blue, or a dim white when the alliance isn't known yet. `alliance.name` is `"red"`, `"blue"` or `None`.
+- `time` is in seconds, and it always counts up. Use it to make things move.
+
+The helpers work on the whole strip and on one section:
+
+| Helper | What it does |
+| --- | --- |
+| `fill(color)` | Gives every LED the same color |
+| `chase(color, time, speed=8, length=4, gap=4)` | Moves groups of lit LEDs along. `speed` is in LEDs per second |
+| `pulse(color, time, seconds=2)` | Fades the color down and back up. `seconds` is how long that takes |
+| `rainbow(time, seconds=10)` | Moves a rainbow along. `seconds` is how long one trip takes |
+
+A color is three numbers from 0 to 255, for red, green and blue.
 
 ## Run the tests
 

@@ -11,7 +11,7 @@
   <body>
     <main>
       <h1>LED simulator</h1>
-      <p>Change a color in the pattern and watch the strip.</p>
+      <p>Pick a mode, change its pattern and watch the strip.</p>
 
       <div id="message" role="status">
         <p id="message-text">Starting Python. This can take a few seconds.</p>
@@ -19,10 +19,22 @@
       </div>
       <noscript><p>The simulator needs JavaScript. Turn it on and reload the page.</p></noscript>
 
+      <div class="controls">
+        <fieldset id="modes">
+          <legend>Mode</legend>
+        </fieldset>
+        <fieldset id="alliances">
+          <legend>Alliance</legend>
+          <label><input type="radio" name="alliance" value="red" checked> Red</label>
+          <label><input type="radio" name="alliance" value="blue"> Blue</label>
+          <label><input type="radio" name="alliance" value=""> Unknown</label>
+        </fieldset>
+      </div>
+
       <div class="columns">
         <section aria-labelledby="strip-title">
           <h2 id="strip-title">Strip</h2>
-          <div id="strip"></div>
+          <div class="robot"><div id="strip"></div></div>
         </section>
 
         <section aria-labelledby="pattern-title">

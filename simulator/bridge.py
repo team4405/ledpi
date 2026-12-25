@@ -4,12 +4,13 @@ import json
 import traceback
 from pathlib import Path
 
-from engine import Engine, load_layout, load_modes, load_season, pattern_path
+from engine import Engine, Season, load_layout, load_modes, load_pattern, pattern_path
 
 ROOT = Path(__file__).parents[1]
 SEASON = ROOT / "season"
 
 _engine = None
+_loaded = None  # The mode and source that the engine has now.
 
 
 def pattern_files():
@@ -19,13 +20,15 @@ def pattern_files():
 
 
 def describe():
-    """Tell the page which pattern to edit and which sections to draw.
+    """Give the page each mode with its pattern, and the sections to draw.
 
-    This doesn't run the pattern, so the page opens even if it has a mistake.
+    This doesn't run the patterns, so the page opens even if one has a mistake.
     """
-    mode = load_modes(SEASON)[0]
-    source = pattern_path(SEASON, mode).read_text(encoding="utf-8")
-    return json.dumps({"mode": mode, "source": source, "layout": load_layout(SEASON)})
+    patterns = [
+        {"mode": mode, "source": pattern_path(SEASON, mode).read_text(encoding="utf-8")}
+        for mode in load_modes(SEASON)
+    ]
+    return json.dumps({"patterns": patterns, "layout": load_layout(SEASON)})
 
 
 def draw(request):
@@ -34,19 +37,24 @@ def draw(request):
     source = request.pop("source")
     path = pattern_path(SEASON, request["mode"])
     try:
-        _use(path, source)
+        _use(request["mode"], source)
         return json.dumps({"colors": _engine.draw(**request).colors})
     except BaseException as error:  # Even exit() must not stop the page.
         return json.dumps({"mistake": _explain(error, path)})
 
 
-def _use(path, source):
-    """Load the season again if the pattern has changed."""
-    global _engine
-    if _engine is None or path.read_text(encoding="utf-8") != source:
-        _engine = None
-        path.write_text(source, encoding="utf-8")
-        _engine = Engine(load_season(SEASON))
+def _use(mode, source):
+    """Load the pattern if the mode or its source has changed.
+
+    Only this mode's pattern is loaded, so a mistake in another one can't stop it.
+    """
+    global _engine, _loaded
+    if _loaded != (mode, source):
+        _loaded = None
+        pattern_path(SEASON, mode).write_text(source, encoding="utf-8")
+        patterns = {mode: load_pattern(SEASON, mode)}
+        _engine = Engine(Season([mode], load_layout(SEASON), patterns))
+        _loaded = (mode, source)
 
 
 def _explain(error, path):
