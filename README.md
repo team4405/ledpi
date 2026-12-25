@@ -4,7 +4,22 @@ The LEDs on Team 4405's robot. The robot code picks a mode, and students write a
 
 You can change a pattern in a web page and see it on a drawing of the strip. The page runs the same Python files that the tests check.
 
+## Guides
+
+| You want to | Guide |
+| --- | --- |
+| Change how a mode looks, with only a browser | [Your first pattern](docs/first-pattern.md) |
+| Show something new | [Add a mode](docs/add-a-mode.md) |
+| Get ready for a new game | [Start a season repo](docs/start-a-season-repo.md) |
+| Keep this year's fixes for next year | [End of the season](docs/end-of-season.md) |
+| Make a working LED Pi from a new SD card | [Set up an LED Pi](docs/set-up-led-pi.md) |
+| Get your changes on the robot | [Put the code on the LED Pi](docs/deploy.md) |
+
+The rest of this page explains how each part works.
+
 ## Open the simulator
+
+If your repo has a simulator site, its address is on the repo's page on GitHub, under **About**. Then you need only a browser. You can always open the simulator from a copy of the repo too, and these steps show how.
 
 You need Python 3.9 or newer, and a copy of this repo. You don't need internet.
 
@@ -37,12 +52,7 @@ Your changes in the simulator are a **draft**. It stays in this browser, on this
 
 While a pattern has a draft, the strip shows the draft. Saving that file in VS Code doesn't change the strip, but a message tells you that the file has changed. To see the file, click **Go back to the repo's version**. This deletes the draft, so the simulator asks you first.
 
-To hand in a pattern, you need internet and a GitHub account:
-
-1. In the simulator, copy your whole pattern.
-2. Click the link under it, such as **Open aiming.py on GitHub**. Then click the pencil button.
-3. Replace everything in the file on GitHub with your pattern.
-4. Click **Commit changes** and follow the steps to propose your change.
+To hand in a pattern, you need internet and a GitHub account. [Your first pattern](docs/first-pattern.md#hand-it-in) has every step.
 
 **Download** gives you the pattern as a file, such as `aiming.py`. In a copy of the repo, put it in `season/patterns/` in place of the old one. If your browser named it `aiming (1).py`, change the name back to `aiming.py` first.
 
@@ -259,7 +269,7 @@ They need WPILib 2027. We test them with the version `2027.1-1.0-beta`.
 
 ### Choose which mode wins
 
-The method `pickMode` in `Leds.java` is the only place that picks a mode. It looks at one thing after another, and the first one that fits wins. To add a mode, add an `if` at the right place.
+The method `pickMode` in `Leds.java` is the only place that picks a mode. It looks at one thing after another, and the first one that fits wins. To add a mode, add an `if` at the right place. [Add a mode](docs/add-a-mode.md#change-the-robot-code) shows how.
 
 Make your changes in the robot code's copy of `Leds.java`, and set `LOW_BATTERY_VOLTS` for your robot there. The copy in this repo stays an example. Change it only if a mode that it uses gets another name or goes away.
 
@@ -274,15 +284,9 @@ Make your changes in the robot code's copy of `Leds.java`, and set `LOW_BATTERY_
 
 ### After the mode list changes
 
-1. Make `LedMode.java` again. You need Python 3.10 or newer, and you don't need internet.
+Make `LedMode.java` again with `make_java.py`, which needs Python 3.10 or newer and no internet. Hand it in with your change, and copy only that file into the robot code. [Add a mode](docs/add-a-mode.md) has every step, also for a mode that gets another name or goes away.
 
-   | Your computer | Command |
-   | --- | --- |
-   | Windows | `py make_java.py` |
-   | Mac | `python3 make_java.py` |
-
-2. Hand in `java/leds/LedMode.java` with your change. [The check](#check-your-season) fails if it doesn't match the mode list.
-3. Copy only that file into the robot code. If the robot code uses a mode that is gone, it doesn't compile, and Java shows you the line.
+[The check](#check-your-season) fails if `LedMode.java` doesn't match the mode list. If the robot code uses a mode that is gone, it doesn't compile, and Java shows you the line.
 
 A test here compiles this repo's `Leds.java` too. If it fails because a mode is gone, change that name in `java/leds/Leds.java`. The tests that run the example are only for the starter's modes, so they are skipped after that.
 
@@ -297,7 +301,9 @@ You need Python 3.12 or newer. Set up once. This makes private folders for the t
 - `.venv-2027` is for the test that acts as a robot with the 2027 control system.
 - `.wpilib-2027` is for the test that compiles the Java files with WPILib 2027. That test also needs Java 25. The tests that run `Leds.java` need Java 17 or newer. The tests use the Java in `JAVA_HOME`. Without that, they use the one that the command `javac` starts.
 
-If one of these is missing, its tests are skipped on your computer. On Windows, the tests of `set_up_led_pi.sh` and `deploy.py` are skipped too. They all run on a pull request.
+If one of these is missing, its tests are skipped on your computer. On Windows, the tests of `set_up_led_pi.sh` and `deploy.py` are skipped too. Some tests of the guides need [Git](https://git-scm.com/downloads), and one of them needs a clone, not a download. They all run on a pull request.
+
+A season repo skips the tests that fit only the starter, also on a pull request. These are some tests of the guides, and the tests of the example `Leds.java` if that file uses other modes.
 
 On Mac or Linux:
 
@@ -350,9 +356,8 @@ In a new terminal, run the `activate` line again first. The same tests run on ev
 | `deploying/` | How that command works |
 | `pretend_robot.py` | The command that acts as the robot |
 | `tests/` | The tests |
-| `docs/` | How to set up an LED Pi, how to put code on it, and why we made our main choices |
-
-When you make a season repo from this one, put its name in `simulator/repo.js`, so the GitHub link opens the right page. Put it in the commands in `docs/set-up-led-pi.md` too: the line that gets the code from GitHub, and the one that removes the old download.
+| `docs/` | The [guides](#guides), and why we made our main choices |
+| `netlify.toml` | The settings for the simulator's site on Netlify, if your repo has one |
 
 [CONTEXT.md](CONTEXT.md) explains the words we use.
 

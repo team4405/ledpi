@@ -16,6 +16,7 @@ from pathlib import Path
 from time import monotonic, sleep
 
 from led_pi.drawer import LONGEST_START
+from tests.git_tools import git_settings, run_git
 from tests.leds import DRAW, LAYOUT
 from tests.pretend_led_pi import PretendLedPi
 from tests.season_commands import ON_A_LAPTOP
@@ -62,17 +63,7 @@ class DeployTest(unittest.TestCase):
         self.laptop_path = f"{self.ssh_folder}{os.pathsep}{os.environ['PATH']}"
 
     def git(self, *arguments):
-        done = subprocess.run(
-            ["git", *arguments], cwd=self.repo, env=self.git_env, check=True, capture_output=True, text=True
-        )
-        return done.stdout.strip()
-
-    @property
-    def git_env(self):
-        """Leave out the settings of the person who runs the tests."""
-        names = {f"GIT_{role}_{part}": "sam@example.com" for role in ["AUTHOR", "COMMITTER"] for part in ["NAME", "EMAIL"]}
-        dates = {f"GIT_{role}_DATE": "2026-02-03T12:00:00+0000" for role in ["AUTHOR", "COMMITTER"]}
-        return {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", **names, **dates}
+        return run_git(self.repo, *arguments)
 
     def commit(self, title):
         """Commit everything, and return the first 7 characters of the commit."""
@@ -112,8 +103,7 @@ class DeployTest(unittest.TestCase):
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             env={
-                **led_pi,
-                **self.git_env,
+                **git_settings(led_pi),
                 "PATH": self.laptop_path,
                 "TMPDIR": led_pi["TMPDIR"],
                 "PRETEND_LED_PI_PATH": led_pi["PATH"],

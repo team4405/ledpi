@@ -1,0 +1,15 @@
+# How Netlify makes the simulator's site. docs/start-a-season-repo.md says how to set it up.
+
+# There is nothing to build. The page needs engine/ and season/ too, so publish the whole repo.
+[build]
+  publish = "."
+
+# Netlify installs requirements.txt, even though the page doesn't need it. This Python fits it.
+[build.environment]
+  PYTHON_VERSION = "3.13"
+
+# Without this, the front page of the site and of each preview would be empty.
+[[redirects]]
+  from = "/"
+  to = "/simulator/"
+  status = 302
