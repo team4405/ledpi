@@ -16,4 +16,4 @@ def write_season(folder, layout, patterns):
     (folder / "layout.py").write_text(f"LAYOUT = {layout!r}\n", encoding="utf-8")
     for mode, source in patterns.items():
         path = folder / "patterns" / f"{mode.lower()}.py"
-        path.write_text(source, encoding="utf-8")
+        path.write_text(source, encoding="utf-8", newline="")

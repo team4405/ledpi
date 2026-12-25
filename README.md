@@ -6,21 +6,45 @@ You can change a pattern in a web page and see it on a drawing of the strip. The
 
 ## Open the simulator
 
-You need Python 3.11 or newer, and a copy of this repo.
+You need Python 3.9 or newer, and a copy of this repo. You don't need internet.
 
 1. Open a terminal in the repo's folder.
-2. Start a small web server on your computer. On Windows, type `py` instead of `python3`.
+2. Type one command.
 
-   ```sh
-   python3 -m http.server 8000 --bind 127.0.0.1
-   ```
+   | Your computer | Command |
+   | --- | --- |
+   | Windows | `py simulate.py` |
+   | Mac | `python3 simulate.py` |
 
-3. Open <http://127.0.0.1:8000/simulator/> in your browser.
+3. The simulator opens in your browser. If it doesn't, copy the address from the terminal into your browser.
 4. Pick a mode and an alliance. Change the pattern and watch the strip.
 
-Opening `index.html` by double-clicking it doesn't work. The page needs the web server.
+Keep the terminal open while you work. To stop the simulator, press Ctrl+C in the terminal.
 
-To stop the server, press Ctrl+C in the terminal.
+If the command can't start, it says what to do. Opening `index.html` by double-clicking it doesn't work.
+
+### Use VS Code
+
+1. Open the simulator with the command above.
+2. In VS Code, open a file in `season/patterns/`, change it and save it.
+3. The strip changes in about a second. In the simulator, pick the mode that belongs to the file.
+
+After you save the mode list, the layout or anything in `engine/`, reload the page.
+
+### Keep your work and hand it in
+
+Your changes in the simulator are a **draft**. It stays in this browser, on this computer, after you close the page. A private window doesn't keep drafts, and clearing your browsing data deletes them.
+
+While a pattern has a draft, the strip shows the draft. Saving that file in VS Code doesn't change the strip, but a message tells you that the file has changed. To see the file, click **Go back to the repo's version**. This deletes the draft, so the simulator asks you first.
+
+To hand in a pattern, you need internet and a GitHub account:
+
+1. In the simulator, copy your whole pattern.
+2. Click the link under it, such as **Open aiming.py on GitHub**. Then click the pencil button.
+3. Replace everything in the file on GitHub with your pattern.
+4. Click **Commit changes** and follow the steps to propose your change.
+
+**Download** gives you the pattern as a file, such as `aiming.py`. In a copy of the repo, put it in `season/patterns/` in place of the old one. If your browser named it `aiming (1).py`, change the name back to `aiming.py` first.
 
 ## Write a pattern
 
@@ -78,7 +102,7 @@ These are built in, so you don't write them. Pick one under **Show** in the simu
 
 ## Run the tests
 
-Set up once. This makes a private folder for the test tools, so nothing else on your computer changes except a browser that the tests use.
+You need Python 3.11 or newer. Set up once. This makes a private folder for the test tools, so nothing else on your computer changes except a browser that the tests use.
 
 On Mac or Linux:
 
@@ -113,8 +137,11 @@ In a new terminal, run the `activate` line again first. The same tests run on ev
 | `season/` | The mode list, the layout and the patterns. This is the part students edit |
 | `engine/` | The shared code that turns a mode into LED colors, and the limits |
 | `simulator/` | The web page |
+| `simulate.py` | The command that opens the simulator |
 | `tests/` | The tests |
 | `docs/` | Why we made our main choices |
+
+When you make a season repo from this one, put its name in `simulator/repo.js`, so the GitHub link opens the right page.
 
 [CONTEXT.md](CONTEXT.md) explains the words we use.
 

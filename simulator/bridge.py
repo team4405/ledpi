@@ -30,8 +30,7 @@ def _answer(function):
 @_answer
 def pattern_files():
     """List the pattern files the page must fetch, one for each mode."""
-    paths = [pattern_path(SEASON, mode) for mode in load_modes(SEASON)]
-    return [path.relative_to(ROOT).as_posix() for path in paths]
+    return [_path_in_repo(mode) for mode in load_modes(SEASON)]
 
 
 @_answer
@@ -40,7 +39,11 @@ def start():
     global _engine
     _engine = Engine(Season(load_modes(SEASON), load_layout(SEASON), patterns={}))
     patterns = [
-        {"mode": mode, "source": pattern_path(SEASON, mode).read_text(encoding="utf-8")}
+        {
+            "mode": mode,
+            "path": _path_in_repo(mode),
+            "source": pattern_path(SEASON, mode).read_text(encoding="utf-8"),
+        }
         for mode in _engine.season.modes
     ]
     return {
@@ -69,6 +72,11 @@ def give_up(request):
     _use(request["mode"], request["source"])
     _engine.give_up(request["mode"])
     return {}
+
+
+def _path_in_repo(mode):
+    """Say where a mode's pattern is, such as season/patterns/ready.py."""
+    return pattern_path(SEASON, mode).relative_to(ROOT).as_posix()
 
 
 def _use(mode, source):

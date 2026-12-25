@@ -33,3 +33,18 @@ jobs:
 
       - name: Run all tests
         run: python -m unittest -v
+
+      - name: Get the oldest Python that simulate.py supports
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.9"
+
+      # BROWSER=true opens nothing. It is a command that only says yes.
+      - name: Start the simulator with the oldest Python
+        run: |
+          python --version
+          BROWSER=true python simulate.py &
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 10 --retry-delay 1 --retry-connrefused \
+            http://127.0.0.1:8000/simulator/
+          kill $!

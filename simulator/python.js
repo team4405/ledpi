@@ -1,5 +1,7 @@
 // Starts Python in the background and asks it for frames.
 
+import { findPythonWorker } from "./offline.js";
+
 // A frame normally takes a few milliseconds. After this long, the pattern is stuck.
 const STUCK_MS = 3000;
 
@@ -15,7 +17,7 @@ function nextMessage(worker) {
 
 /** Start Python and load the engine and the season. */
 export async function startPython() {
-  const worker = new Worker(new URL("worker.js", import.meta.url), { type: "module" });
+  const worker = new Worker(findPythonWorker(), { type: "module" });
   const setup = await nextMessage(worker);
   if (setup.failure) throw new Error(setup.failure);
 
@@ -26,7 +28,10 @@ export async function startPython() {
   };
 
   return {
-    /** What the page needs to begin: each mode with its source, the layout and the limits. */
+    /**
+     * What the page needs to begin: each mode with its pattern's path and
+     * source, the layout, the limits, and the address of every file Python uses.
+     */
     setup,
     /**
      * Ask for one frame. Wait for the answer before asking again.

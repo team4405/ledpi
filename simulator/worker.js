@@ -7,6 +7,16 @@
 import { loadPyodide } from "./vendor/pyodide/pyodide.mjs";
 
 const REPO = new URL("../", import.meta.url);
+const PYTHON = "simulator/vendor/pyodide/";
+
+// The files that Python itself loads. The page keeps them, so it works without internet.
+const PYTHON_FILES = [
+  "pyodide-lock.json",
+  "pyodide.asm.js",
+  "pyodide.asm.wasm",
+  "pyodide.mjs",
+  "python_stdlib.zip",
+];
 
 // A web page can't list a folder, so a new engine file must be added here.
 // Pattern files are found through the mode list.
@@ -46,7 +56,7 @@ function read(answer) {
 
 async function start() {
   const python = await loadPyodide({
-    indexURL: new URL("simulator/vendor/pyodide/", REPO).href,
+    indexURL: new URL(PYTHON, REPO).href,
   });
   await Promise.all(FILES.map((path) => copyFile(python, path)));
   python.runPython('import sys; sys.path.insert(0, "/ledpi")');
@@ -54,15 +64,16 @@ async function start() {
   const bridge = python.pyimport("simulator.bridge");
   const patterns = read(bridge.pattern_files());
   await Promise.all(patterns.map((path) => copyFile(python, path)));
-  return bridge;
+  const files = [...PYTHON_FILES.map((name) => PYTHON + name), ...FILES, ...patterns];
+  return { bridge, files: files.map((path) => new URL(path, REPO).href) };
 }
 
 try {
-  const bridge = await start();
+  const { bridge, files } = await start();
   self.onmessage = ({ data }) => {
     self.postMessage(read(bridge[data.call](JSON.stringify(data.request))));
   };
-  self.postMessage(read(bridge.start()));
+  self.postMessage({ ...read(bridge.start()), files: [import.meta.url, ...files] });
 } catch (error) {
   self.postMessage({ failure: error.message });
 }

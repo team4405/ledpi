@@ -81,7 +81,7 @@ fieldset label {
   margin: 0;
 }
 
-#limit-message:not(:empty) {
+.warning:not(:empty) {
   padding: 0.75rem 1rem;
   border-inline-start: 0.25rem solid var(--dimmed-line);
   background: var(--dimmed);
@@ -145,8 +145,42 @@ textarea {
   resize: vertical;
 }
 
-input:focus-visible,
-textarea:focus-visible {
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+
+button {
+  min-block-size: 2.5rem;
+  padding: 0.25rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  background: var(--page);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+dialog {
+  max-inline-size: min(30rem, 100vw - 2rem);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--page);
+  color: var(--text);
+}
+
+dialog h2 {
+  margin-block-start: 0;
+}
+
+:is(a, button, input, textarea):focus-visible {
   outline: 3px solid #4c8dff;
   outline-offset: 2px;
 }

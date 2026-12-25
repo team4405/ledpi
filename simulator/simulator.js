@@ -1,11 +1,11 @@
-// The page: the controls, an editor for the mode's pattern, and a drawing of the strip.
+// The page: the controls, and a drawing of the strip that follows them and the editor.
 
 import { showCurrentIn } from "./current.js";
+import { startEditor } from "./editor.js";
+import { ON_LAPTOP, followFiles } from "./laptop.js";
+import { IS_KEPT_COPY, keepForOffline } from "./offline.js";
 import { startPython } from "./python.js";
 import { drawStrip } from "./strip.js";
-
-// Wait for a short stop in typing, so half-typed code doesn't show a mistake.
-const TYPING_PAUSE_MS = 300;
 
 // What each choice under "Show" changes in the request. Without a source, the
 // pattern doesn't run.
@@ -20,12 +20,13 @@ const modes = document.querySelector("#modes");
 const alliances = document.querySelector("#alliances");
 const shows = document.querySelector("#shows");
 const editor = document.querySelector("#editor");
-const editorLabel = document.querySelector("#editor-label");
 const drawing = document.querySelector("#strip");
 const current = document.querySelector("#current");
 const limitMessage = document.querySelector("#limit-message");
 const brightnessNote = document.querySelector("#brightness-note");
 const message = document.querySelector("#message");
+const filesWarning = document.querySelector("#files-warning");
+const offlineNote = document.querySelector("#offline-note");
 const messageText = document.querySelector("#message-text");
 const messageDetails = document.querySelector("#message-details");
 
@@ -87,48 +88,26 @@ const chosen = (group) => group.querySelector("input:checked").value;
 
 const nextFrame = () => new Promise(requestAnimationFrame);
 
-async function run() {
-  let python = await startPython();
-  const { patterns, layout, limits } = python.setup;
-  const paint = drawStrip(drawing, layout);
-  const showCurrent = showCurrentIn(current, limitMessage, limits.amps);
+/** Draw the strip, all dark. Return the functions that show a frame's colors and its current. */
+function buildStrip(layout, limits) {
   // The LEDs keep the engine's colors. Only the finished drawing is brightened.
   drawing.style.filter = `brightness(${1 / limits.brightness})`;
   brightnessNote.textContent =
     `No LED goes over ${Math.round(100 * limits.brightness)}% brightness. ` +
     "The drawing is brighter than that, so its colors are easy to see.";
-  buildModes(patterns);
-
-  // Each mode's pattern as the student has it now.
-  const drafts = new Map(patterns.map(({ mode, source }) => [mode, source]));
-  let mode;
-  let source; // The code to run. It follows the editor after a pause in typing.
-  let typing;
-  const openPattern = () => {
-    clearTimeout(typing);
-    mode = chosen(modes);
-    source = drafts.get(mode);
-    editorLabel.textContent = `Pattern for ${mode}`;
-    editor.value = source;
+  return {
+    paint: drawStrip(drawing, layout),
+    showCurrent: showCurrentIn(current, limitMessage, limits.amps),
   };
-  openPattern();
-  modes.addEventListener("change", openPattern);
-  editor.disabled = false;
-  editor.addEventListener("input", () => {
-    drafts.set(mode, editor.value);
-    clearTimeout(typing);
-    typing = setTimeout(() => {
-      source = editor.value;
-    }, TYPING_PAUSE_MS);
-  });
-  showMessage("");
+}
 
+/** Show frames for as long as the page is open. Start Python again if a pattern stops it. */
+async function showFrames(python, readEditor, { paint, showCurrent }) {
   let mistake; // The last crash. The engine reports each one only once.
   for (;;) {
     await nextFrame();
     const choice = {
-      mode,
-      source,
+      ...readEditor(),
       alliance: chosen(alliances) || null,
       connected: true,
       sectionTest: false,
@@ -158,11 +137,31 @@ async function run() {
   }
 }
 
+async function run() {
+  const python = await startPython();
+  const { patterns, layout, limits, files } = python.setup;
+  const strip = buildStrip(layout, limits);
+  buildModes(patterns);
+  const patternEditor = startEditor(patterns, modes);
+  if (ON_LAPTOP) {
+    followFiles(patterns.map(({ path }) => path), patternEditor.setRepoVersion).catch(() => {
+      filesWarning.textContent =
+        "The page stopped following the files you save. Reload the page to see them.";
+    });
+  } else if (!IS_KEPT_COPY) {
+    keepForOffline(files).catch(() => {
+      offlineNote.textContent = "This page can't be kept for use without internet in this browser.";
+    });
+  }
+  showMessage("");
+  await showFrames(python, patternEditor.read, strip);
+}
+
 try {
   await run();
 } catch (error) {
   const advice = editor.disabled
     ? "Reload the page to try again."
-    : "Copy your pattern somewhere safe, then reload the page.";
+    : "Download your pattern to be safe, then reload the page.";
   showMessage(`The simulator stopped working. ${advice}`, error.message);
 }

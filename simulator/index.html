@@ -6,12 +6,19 @@
     <title>LED simulator</title>
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="simulator.css">
-    <script type="module" src="simulator.js"></script>
+    <script type="module" src="simulator.js" onerror="
+      document.querySelector('#message-text').textContent =
+        'Part of the page didn\'t load. Reload it to try again.';
+    "></script>
   </head>
   <body>
     <main>
       <h1>LED simulator</h1>
       <p>Pick a mode, change its pattern and watch the strip.</p>
+      <p id="kept-copy-warning" class="warning" hidden>
+        This is the copy that your browser kept. The network didn't work when you opened the page.
+        Patterns may have changed since then. <a href="../../">Look for the newest version</a>
+      </p>
 
       <div id="message" role="status">
         <p id="message-text">Starting Python. This can take a few seconds.</p>
@@ -42,7 +49,7 @@
         <section aria-labelledby="strip-title">
           <h2 id="strip-title">Strip</h2>
           <p id="current"></p>
-          <p id="limit-message" role="status"></p>
+          <p id="limit-message" class="warning" role="status"></p>
           <div class="robot"><div id="strip"></div></div>
           <p id="brightness-note"></p>
         </section>
@@ -52,9 +59,28 @@
           <label id="editor-label" for="editor">Pattern</label>
           <textarea id="editor" rows="18" wrap="off" spellcheck="false" autocapitalize="off"
             autocomplete="off" aria-describedby="editor-note" disabled></textarea>
-          <p id="editor-note">Your changes stay on this page. They are lost when you close or reload it.</p>
+          <p id="draft-warning" class="warning" role="status"></p>
+          <p id="files-warning" class="warning" role="status"></p>
+          <p id="editor-note"></p>
+          <div class="actions">
+            <button type="button" id="download" disabled>Download</button>
+            <a id="github" target="_blank" rel="noopener"></a>
+            <button type="button" id="reset" disabled>Go back to the repo's version</button>
+          </div>
         </section>
       </div>
+      <p id="offline-note" role="status"></p>
+
+      <dialog id="reset-question" aria-labelledby="reset-title">
+        <form method="dialog">
+          <h2 id="reset-title">Go back to the repo's version?</h2>
+          <p id="reset-details"></p>
+          <div class="actions">
+            <button>Keep my draft</button>
+            <button value="delete">Delete my draft</button>
+          </div>
+        </form>
+      </dialog>
     </main>
   </body>
 </html>

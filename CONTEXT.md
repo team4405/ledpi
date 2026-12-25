@@ -58,6 +58,10 @@ _Avoid_: Settings, safety mode
 The web page that runs the real patterns on a drawing of the strip.
 _Avoid_: Emulator, preview, playground
 
+**Draft**:
+A student's own version of a pattern, kept in their browser until the repo has the same text or they delete it.
+_Avoid_: Autosave, local copy, unsaved changes
+
 ### Seasons and changes
 
 **Season**:
