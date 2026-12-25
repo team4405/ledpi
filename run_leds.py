@@ -1,6 +1,6 @@
 """Runs the LEDs. This is the program on the LED Pi, and it also runs on a laptop.
 
-On the LED Pi:   sudo .venv/bin/python run_leds.py
+On the LED Pi:   it starts by itself. docs/set-up-led-pi.md says how to set that up.
 On a laptop:     python run_leds.py --pretend-strip --robot 127.0.0.1
 
 It asks the robot for the mode, draws that mode's pattern and shows it on the strip.
@@ -21,12 +21,12 @@ from led_pi.needs import check_needs
 
 check_needs()
 
-from engine import Mistake, load_season
 from led_pi.log import Log
 from led_pi.program import follow_robot, show_section_test
 from led_pi.robot import Robot
 from led_pi.root import stop_being_root
-from led_pi.settings import load_settings, read_address
+from led_pi.settings import read_address
+from led_pi.start import load_or_stop
 from led_pi.stopping import Stopping
 
 SEASON = Path(__file__).resolve().parent / "season"
@@ -69,11 +69,7 @@ def main():
     options = parser.parse_args()
     sys.stdout.reconfigure(errors="replace")  # A pattern can have characters this can't show.
 
-    try:
-        season, settings = load_season(SEASON), load_settings(SEASON)
-    except Mistake as mistake:
-        sys.exit(f"The LEDs can't start.\n{mistake}")
-
+    season, settings = load_or_stop(SEASON)
     log = Log()
     stopping = Stopping()
     strip = make_strip(season.layout, settings, options.pretend_strip)

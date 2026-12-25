@@ -1,0 +1,24 @@
+# Starts the LEDs when the LED Pi turns on, and again after they stop for any reason.
+# set_up_led_pi.sh puts this file in /etc/systemd/system.
+
+[Unit]
+Description=The LED Pi program
+# Never give up, however often the program stops.
+StartLimitIntervalSec=0
+# There is no line that waits for the network. Without a robot, the strip shows the no
+# connection pattern.
+
+[Service]
+# "current" is a link to the version that runs.
+ExecStart=/opt/ledpi/current/.venv/bin/python /opt/ledpi/current/run_leds.py
+Restart=always
+RestartSec=1
+# Ask only the program to stop. It makes the strip dark and ends the Python that draws the
+# patterns. If that takes too long, the system ends them both.
+KillMode=mixed
+TimeoutStopSec=10
+# The program starts as root. After it has become an ordinary user, there is no way back.
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

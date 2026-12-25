@@ -66,6 +66,10 @@ jobs:
       - name: Get the WPILib 2027 files
         run: curl --config tests/wpilib-2027.txt
 
+      # GitHub's computers already have shellcheck.
+      - name: Check the shell script
+        run: shellcheck set_up_led_pi.sh
+
       - name: Run all tests
         run: python -m unittest -v
 

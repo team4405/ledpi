@@ -2,7 +2,6 @@
 
 import os
 import re
-import shutil
 import socket
 import subprocess
 import sys
@@ -12,9 +11,8 @@ import unittest
 from pathlib import Path
 from time import monotonic
 
-from tests.seasons import write_season, write_settings
+from tests.seasons import REPO, copy_repo, write_season, write_settings
 
-REPO = Path(__file__).parents[1]
 LAYOUT = [{"name": "ring", "leds": 3}, {"name": "side", "leds": 5}]
 DRAW = "def draw(strip, alliance, time):\n"
 ALLIANCE = f"{DRAW}    strip.fill(alliance.color)\n"
@@ -142,13 +140,8 @@ class LedPiTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         self.repo = Path(folder.name) / "ledpi"
-        no_cache = shutil.ignore_patterns("__pycache__")
-        for name in ["engine", "led_pi"]:
-            shutil.copytree(REPO / name, self.repo / name, ignore=no_cache)
-        for name in ["run_leds.py", "pretend_robot.py"]:
-            shutil.copy(REPO / name, self.repo)
+        copy_repo(self.repo, "engine", "led_pi", "run_leds.py", "pretend_robot.py")
         self.season = self.repo / "season"
-        self.season.mkdir()
         self.port = free_port()
 
     def write_patterns(self, **patterns):

@@ -1,4 +1,21 @@
-# What the real strip needs, for the LED Pi only. This package comes as source code, so
-# installing it needs a C compiler, Python's headers and internet. Don't install it on a laptop.
--r requirements.txt
-rpi_ws281x==5.0.0
+# What the LED Pi needs. Only set_up_led_pi.sh uses this file, so don't install it on a laptop.
+#
+# The versions are the same as in requirements.txt. The checksums are for Python 3.13 on 64-bit
+# Raspberry Pi OS, so pip stops if it would get anything else. The last package comes as source
+# code. The script installs setuptools first, which compiles it.
+setuptools==80.9.0 \
+    --hash=sha256:062d34222ad13e0cc312a4c02d73f059e86a4acbfbdea8f8f76b28c99f306922
+pyntcore==2026.2.2 \
+    --hash=sha256:6cf1a11fdd2e85e183ec40c5dce5e06be23cca97e409095935781c29d1f7e8c5
+robotpy-native-ntcore==2026.2.2 \
+    --hash=sha256:9f7ad344e25ca20cd44d57699d316d83ce690e00f4a8685e4896b0d938cea322
+robotpy-native-wpinet==2026.2.2 \
+    --hash=sha256:592e3625a986a333c97bbdb3cdf7d9412b858dce1377d3255c724b2d04dac0d8
+robotpy-native-wpiutil==2026.2.2 \
+    --hash=sha256:2478c76d0bb257be9dc8fc573d101e4aac67de7e4919b354de5359e6176854a8
+robotpy-wpinet==2026.2.2 \
+    --hash=sha256:7846624b9ac219796fa623dd2bc98fe2a32bcd0bab26e8e8ab9822d990da3f0c
+robotpy-wpiutil==2026.2.2 \
+    --hash=sha256:22503f5dc13a39ba42904629bfe3db74395b8ff39f29ff2c40c4f8b98c3e6407
+rpi_ws281x==5.0.0 \
+    --hash=sha256:00ce6db771436b778d0930245cf8ea2aae11008cc5fd67d57789c5422af3ee55

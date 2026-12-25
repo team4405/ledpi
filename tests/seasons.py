@@ -1,6 +1,9 @@
-"""Writes small seasons for the tests, so they don't depend on the real one."""
+"""Copies the repo for the tests, with a small season, so they don't depend on the real one."""
 
+import shutil
 from pathlib import Path
+
+REPO = Path(__file__).parents[1]
 
 SETTINGS = {
     "ROBOT_ADDRESS": "10.0.0.2",
@@ -8,6 +11,17 @@ SETTINGS = {
     "CHIP": "WS2812",
     "COLOR_ORDER": "GRB",
 }
+
+
+def copy_repo(folder, *names):
+    """Make a folder with these files and folders of the repo, and an empty season."""
+    no_cache = shutil.ignore_patterns("__pycache__")
+    for name in names:
+        if (REPO / name).is_dir():
+            shutil.copytree(REPO / name, folder / name, ignore=no_cache)
+        else:
+            shutil.copy(REPO / name, folder)
+    (folder / "season").mkdir()
 
 
 def write_settings(folder, **changes):

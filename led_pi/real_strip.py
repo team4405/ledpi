@@ -27,7 +27,7 @@ class RealStrip:
             raise StripProblem(
                 "This computer doesn't have the package for the real strip.\n"
                 "On a laptop, add --pretend-strip.\n"
-                "On the LED Pi, run: python -m pip install -r requirements-led-pi.txt"
+                "On the LED Pi, run set_up_led_pi.sh again. docs/set-up-led-pi.md has the steps."
             ) from None
 
         if settings.chip == "SK6812W":  # It also has a white light, which stays dark.

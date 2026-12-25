@@ -460,9 +460,18 @@ class PatternProcessTest(BrokenPatternBase):
 
 
 class RootTest(LedPiTest):
-    def become(self, user, group):
-        """Return what stop_being_root does if this user and group own the folder."""
-        with mock.patch("led_pi.root.os") as system:
+    def become(self, user, group, own_user=None):
+        """Return what stop_being_root does if this user and group own the folder.
+
+        own_user: the number of the user that set_up_led_pi.sh makes, if there is one.
+        """
+        users = mock.Mock()
+        users.getpwnam.side_effect = KeyError
+        if own_user:
+            users.getpwnam.side_effect = {
+                "ledpi-program": mock.Mock(pw_uid=own_user, pw_gid=own_user)
+            }.__getitem__
+        with mock.patch("led_pi.root.os") as system, mock.patch.dict(sys.modules, pwd=users):
             system.geteuid.return_value = 0
             system.stat.return_value = mock.Mock(st_uid=user, st_gid=group)
             stop_being_root("a folder")
@@ -476,6 +485,14 @@ class RootTest(LedPiTest):
         ]:
             with self.subTest(user=user, group=group):
                 self.assertEqual(self.become(user, group), calls)
+
+    def test_it_becomes_its_own_user_if_root_owns_the_folder(self):
+        for owner, becomes in [(0, 990), (1000, 1000)]:
+            with self.subTest(owner=owner):
+                self.assertEqual(
+                    self.become(owner, owner, own_user=990)[1:],
+                    [mock.call.setgid(becomes), mock.call.setuid(becomes)],
+                )
 
     def test_an_ordinary_user_stays_the_same(self):
         with mock.patch("led_pi.root.os") as system:
@@ -641,7 +658,7 @@ class RealStripTest(LedPiTest):
 
         self.assertEqual(leds.wait_until_stopped(), 1, leds.lines)
         leds.wait_for_text("--pretend-strip")
-        leds.wait_for_text("pip install -r requirements-led-pi.txt")
+        leds.wait_for_text("set_up_led_pi.sh")
         self.assertEqual(leds.count("Traceback"), 0)
 
     def test_the_board_is_named(self):

@@ -195,9 +195,9 @@ It writes every problem in the terminal, with the pattern's name. For a crash, i
 
 ### The real strip
 
-Without `--pretend-strip`, the program uses the real strip. It needs the package in `requirements-led-pi.txt`, which is only for the LED Pi. The program has to start as root (`sudo .venv/bin/python run_leds.py`), and the LED Pi's analog audio has to be off, because the strip uses the same hardware.
+Without `--pretend-strip`, the program uses the real strip. [Set up an LED Pi](docs/set-up-led-pi.md) has every step, from a new SD card to the first pattern. One script installs the packages, turns off the analog audio, which uses the same hardware as the strip, and makes the program start by itself.
 
-As soon as the strip has started, the program becomes the ordinary user who owns the repo's folder. So patterns never run as root. The mode list, the layout and the settings are read before that.
+The program has to start as root. As soon as the strip has started, it becomes an ordinary user who can't log in, so patterns never run as root. The mode list, the layout and the settings are read before that, so [only root can change them](docs/adr/0005-only-root-writes-the-led-pis-code.md) on the LED Pi.
 
 It works on most versions of the Raspberry Pi 4 Model B, and not on a Raspberry Pi 5. If the package doesn't know the board, the program says so. `led_pi/real_strip.py` is the only file that uses the strip's hardware. The tests use a pretend package in its place, so only the bench test shows that a real strip works.
 
@@ -281,7 +281,7 @@ You need Python 3.12 or newer. Set up once. This makes private folders for the t
 - `.venv-2027` is for the test that acts as a robot with the 2027 control system.
 - `.wpilib-2027` is for the test that compiles the Java files with WPILib 2027. That test also needs Java 25. The tests that run `Leds.java` need Java 17 or newer. The tests use the Java in `JAVA_HOME`. Without that, they use the one that the command `javac` starts.
 
-If one of these is missing, its tests are skipped on your computer. They always run on a pull request.
+If one of these is missing, its tests are skipped on your computer. On Windows, the tests of `set_up_led_pi.sh` are skipped too. They all run on a pull request.
 
 On Mac or Linux:
 
@@ -329,11 +329,12 @@ In a new terminal, run the `activate` line again first. The same tests run on ev
 | `make_java.py` | The command that makes `LedMode.java` from the mode list |
 | `run_leds.py` | The program that runs the LEDs, on the LED Pi or on a laptop |
 | `led_pi/` | How that program works |
+| `set_up_led_pi.sh` | The script that [sets up an LED Pi](docs/set-up-led-pi.md) |
 | `pretend_robot.py` | The command that acts as the robot |
 | `tests/` | The tests |
-| `docs/` | Why we made our main choices |
+| `docs/` | How to set up an LED Pi, and why we made our main choices |
 
-When you make a season repo from this one, put its name in `simulator/repo.js`, so the GitHub link opens the right page.
+When you make a season repo from this one, put its name in `simulator/repo.js`, so the GitHub link opens the right page. Put it in the commands in `docs/set-up-led-pi.md` too: the line that gets the code from GitHub, and the one that removes the old download.
 
 [CONTEXT.md](CONTEXT.md) explains the words we use.
 
