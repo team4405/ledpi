@@ -30,6 +30,7 @@ LONGEST = 5
 LONGEST_WHEN_OVER = 1
 
 # How long the worker may take to start. A Raspberry Pi is busy just after it is turned on.
+# frame_limit in led_pi/switch.sh has to be longer than this.
 LONGEST_START = 30
 
 # The time from one start of the worker to the next, at least. The second one is for a
@@ -152,6 +153,7 @@ class Drawer:
         self._changed_at = 0
         self._shown = None  # The Request that the worker drew last, and its colors.
         self._colors = None
+        self.has_drawn = False  # True after the first frame that isn't a stand-in.
         self._given_up = None  # The mode whose pattern made us replace the worker.
         self._start_worker()
 
@@ -219,6 +221,7 @@ class Drawer:
         if answer["error"]:
             self._log.record(answer["error"])
         self._shown, self._colors = self._asked, answer["colors"]
+        self.has_drawn = True
         self._asked = None
         self._check_if_slow(monotonic() - self._asked_at)
         return self._shown == self._wanted

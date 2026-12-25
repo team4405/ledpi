@@ -1,4 +1,4 @@
-"""Stand-ins for the commands that set_up_led_pi.sh uses. See pretend_led_pi.py.
+"""Stand-ins for the commands that the scripts on the LED Pi use. See pretend_led_pi.py.
 
 Each one does what the real command does, as far as the script needs it. They keep what
 they "install" as empty files in the folder PRETEND_STATE.
@@ -26,6 +26,12 @@ def answer(name, options):
         end = time.monotonic() + 60
         while (state / "waiting").exists() and time.monotonic() < end:
             time.sleep(0.05)
+    if starts_with(call, "PRETEND_CUTS"):
+        cut = state / "cut"
+        cut.touch()  # tests/pretend_ssh.py waits for this.
+        end = time.monotonic() + 10
+        while cut.exists() and time.monotonic() < end:
+            time.sleep(0.02)
     if name == "uname":
         print(os.environ["PRETEND_SYSTEM"])
     elif call == "dpkg --print-architecture":
@@ -52,11 +58,25 @@ def answer(name, options):
         for path in options or ["-"]:
             data = sys.stdin.buffer.read() if path == "-" else Path(path).read_bytes()
             print(f"{sha256(data).hexdigest()}  {path}")
-    elif call.startswith("systemctl show"):
-        running = os.environ["PRETEND_KEEPS_RUNNING"] == "yes"
-        print("ActiveState=active\nNRestarts=0" if running else "ActiveState=activating\nNRestarts=3")
+    elif name == "systemctl":
+        import pretend_systemd
+
+        return pretend_systemd.systemctl(options)
+    elif name == "systemd-run":
+        import pretend_systemd
+
+        return pretend_systemd.systemd_run(options)
     elif name == "journalctl":
-        print("The LEDs can't start.")
+        import pretend_systemd
+
+        pretend_systemd.journalctl()
+    elif name == "sudo":  # It becomes root, and it leaves out most of the environment.
+        os.environ["PRETEND_USER"] = "0"
+        os.execvp(options[0], options)
+    elif name == "rm":
+        return remove(options)
+    elif name == "sleep":
+        time.sleep(min(float(options[0]), 1))  # Enough for a program that stops soon.
     elif name == "flock":
         import fcntl
 
@@ -88,6 +108,16 @@ def answer(name, options):
     elif name == "python3":
         os.execv(sys.executable, [sys.executable, *options])
     return 0
+
+
+def remove(options):
+    """Do what rm does. Or remove one file and fail, as when the LED Pi suddenly restarts."""
+    half = os.environ["PRETEND_HALF_REMOVES"]
+    for option in options:
+        if half and half in option and (files := sorted(Path(option).glob("season/patterns/*"))):
+            files[0].unlink()
+            return 1
+    return subprocess.run(["/bin/rm", *options]).returncode
 
 
 def starts_with(call, variable):

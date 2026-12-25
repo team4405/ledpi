@@ -5,5 +5,8 @@
 *.service text eol=lf
 requirements-led-pi.txt text eol=lf
 
+# GitHub writes the commit in this file when it makes a download. See led_pi/version.py.
+led_pi/version.txt text eol=lf export-subst
+
 # Keep the stored Python runtime exactly as it was released.
 simulator/vendor/** -text linguist-vendored

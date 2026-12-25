@@ -6,6 +6,7 @@ because of the brightness limit.
 
 import os
 import signal
+import socket
 import sys
 import tempfile
 import unittest
@@ -524,6 +525,62 @@ class RootTest(LedPiTest):
                 f"Started another Python as user {user}.",
             ],
         )
+
+
+@unittest.skipUnless(hasattr(socket, "AF_UNIX"), "Only the system of the LED Pi listens for this.")
+class ReadyTest(LedPiTest):
+    """The deploy keeps a new version only if the program says that it has started."""
+
+    def start_leds_with_a_listener(self):
+        """Start the program as the system of the LED Pi does, and keep what it says."""
+        folder = tempfile.TemporaryDirectory(dir="/tmp")  # A long path doesn't work.
+        self.addCleanup(folder.cleanup)
+        path = f"{folder.name}/notify"
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.addCleanup(self.listener.close)
+        self.listener.bind(path)
+        self.write_patterns(READY=GREEN)
+        options = ["--pretend-strip", "--robot", self.address]
+        return Leds(self, self.repo / "run_leds.py", *options, NOTIFY_SOCKET=path)
+
+    def test_it_says_that_it_has_started_once_the_strip_shows_a_frame(self):
+        leds = self.start_leds_with_a_listener()
+
+        self.listener.settimeout(SECONDS)
+        self.assertEqual(self.listener.recv(100), b"READY=1")
+        leds.signal(signal.SIGSTOP)  # So a frame that comes only after this can't count.
+
+        leds.wait_for("a frame", lambda lines: leds.frames(), seconds=1)
+        leds.signal(signal.SIGCONT)
+        self.listener.settimeout(0.5)
+        with self.assertRaises(TimeoutError):  # It says so only once.
+            self.listener.recv(100)
+
+    def test_it_has_not_started_while_the_patterns_cannot_draw(self):
+        worker = self.repo / "led_pi" / "worker.py"
+        worker.write_text(worker.read_text().replace("    limit_memory()\n    req", "    1 / 0\n    req"))
+        leds = self.start_leds_with_a_listener()
+
+        leds.wait_for_text("The Python that draws the patterns didn't start.")
+
+        self.listener.settimeout(0.5)
+        with self.assertRaises(TimeoutError):
+            self.listener.recv(100)
+
+
+class VersionTest(LedPiTest):
+    def test_the_log_starts_with_the_version(self):
+        self.write_patterns(READY=GREEN)
+        for text, says in [
+            (f"{'0123456789' * 4} 2027-02-03 Make READY green\n", "0123456 (2027-02-03, Make READY green)"),
+            ("$Format:%H %cs %s$\n", None),  # As in a copy of the repo on a laptop.
+        ]:
+            with self.subTest(text):
+                (self.repo / "led_pi" / "version.txt").write_text(text)
+                leds = self.start_leds()
+                leds.wait_for_text("Looking for the robot")
+                lines = [line for line in leds.lines if "ersion" in line]
+                self.assertEqual(lines, [f"Version: {says}"] if says else [])
 
 
 class SettingsTest(LedPiTest):

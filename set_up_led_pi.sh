@@ -11,6 +11,9 @@
 # A folder there is always complete, because it gets its name last. The program starts as
 # root, so only root may write there. When the strip has started, the program becomes the
 # user ledpi-program, who can't log in and owns nothing.
+#
+# deploy.py uses this script too, with the option --deploy. Then it only puts this copy of the
+# code on an LED Pi that is already set up. That needs no internet.
 set -euo pipefail
 umask 022
 
@@ -34,7 +37,9 @@ root=${LED_PI_ROOT:-}  # The tests put a pretend LED Pi in this folder.
 opt=$root/opt/ledpi
 config=$root/boot/firmware/config.txt
 restart_needed=$root/run/ledpi-restart-needed  # A restart removes everything in /run.
-changing=""  # Not empty while the LED Pi is only partly set up.
+unfinished=""  # What to say if the script ends now. Empty if it isn't in the middle.
+switching=""  # Not empty once ledpi-switch has started. It can go on after this script ends.
+releases_to_keep=5
 
 say() {
   printf '%s\n' "$@"
@@ -46,18 +51,18 @@ stop() {
 }
 
 # The script calls this when it ends for any reason, such as a problem or Ctrl+C.
-# shellcheck disable=SC2317  # It is reachable: the trap in main calls it.
+# shellcheck disable=SC2317,SC2329  # The trap in start_changing calls it.
 finish() {
-  if [[ -n $changing ]]; then
-    remove_unfinished
-    say "" "The setup isn't finished. If there is a problem above, look at that first." \
-      "Run the same command again to go on." >&2
-  fi
+  if [[ -z $unfinished ]]; then return; fi
+  if [[ -z $switching ]]; then remove_unfinished; fi
+  say "" "$unfinished" >&2
 }
 
 # Only the run that has the lock may do this.
 remove_unfinished() {
-  rm -rf -- "$opt"/*/.new.* "$opt/.new.current" "$config.new"
+  rm -rf -- "$opt"/*/.new.* "$opt/.new.current" "$config.new" \
+    "$root/etc/systemd/system/ledpi.service.new" \
+    "$root/etc/systemd/system/multi-user.target.wants/ledpi.service.new"
 }
 
 # Each check stops the script with one message. None of them changes anything.
@@ -152,13 +157,30 @@ check_internet() {
   fi
 }
 
-# Let only one run change the system. The lock ends with this script and all that it started.
+# Let only one run change the system. The lock ends with this script and all that it started,
+# but not with ledpi-switch. That one goes on by itself after a lost connection.
 take_lock() {
   exec 9>"$root/run/ledpi-setup.lock"
-  if ! flock --nonblock 9; then
-    stop "This script is already running, perhaps from a connection that you lost." \
+  local state=active
+  if flock --nonblock 9; then
+    state=$(systemctl show --property=ActiveState ledpi-switch.service)
+  fi
+  if [[ $state != ActiveState=inactive && $state != ActiveState=failed ]]; then
+    stop "A setup or a deploy is already running, perhaps from a connection that you lost." \
       "Wait a few minutes, and run the same command again."
   fi
+}
+
+# Begin to change the LED Pi.
+start_changing() {  # What to say if the script ends in the middle.
+  take_lock
+  before=$(find_current)
+  unfinished=$1
+  trap finish EXIT
+  trap 'exit 130' INT TERM HUP
+  mkdir -p "$opt/packages" "$opt/releases"
+  remove_unfinished  # From a run that couldn't clean up.
+  copy_code
 }
 
 # Make root's own copy of the code. After this, nothing reads the folder of the person again,
@@ -177,6 +199,7 @@ copy_code() {
   find "$copy" -name __pycache__ -prune -exec rm -rf -- {} +
   # Again, because someone could have changed the files since the first checks.
   check_code "$copy"
+  python3 -I -B "$copy/led_pi/unix_lines.py" "$copy"
   check_season "$copy"
   find_packages_id "$copy"
 }
@@ -214,18 +237,18 @@ install_python_packages() {
 }
 
 install_code() {
-  local id
   id=$(cd -- "$copy" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum |
     sha256sum | cut -c 1-12)
   ln -s "../../packages/$packages_id" "$copy/.venv"
   if [[ -d $opt/releases/$id ]]; then
     rm -rf -- "$copy"
+    touch "$opt/releases/$id"  # remove_old_releases keeps the newest ones.
   else
     finish_folder "$copy" "$opt/releases/$id"
   fi
-  ln -sfn "releases/$id" "$opt/.new.current"
-  # This changes the link in one step. ln would remove the old one first.
-  python3 -c "import os, sys; os.replace(*sys.argv[1:])" "$opt/.new.current" "$opt/current"
+  remove_old_releases
+  switch=$opt/releases/$id/led_pi/switch.sh
+  bash "$switch" link
 }
 
 # Give a complete folder its name. Everybody may read it, and only root may write.
@@ -267,32 +290,135 @@ turn_off_audio() {
   rm -f -- "$config.new"
 }
 
-install_service() {
-  install -m 644 "$opt/current/led_pi/ledpi.service" "$root/etc/systemd/system/ledpi.service"
-  systemctl daemon-reload
-  systemctl enable ledpi.service
+# Check that this LED Pi has all that a deploy doesn't bring.
+check_is_set_up() {
+  if [[ ! -e $opt/current ]]; then
+    stop "This Raspberry Pi isn't set up as an LED Pi yet. docs/set-up-led-pi.md has the steps."
+  fi
+  if [[ -e $restart_needed ]]; then
+    stop "The LED Pi has to restart first, because its setup changed the system." \
+      "Turn it off and on again, wait a minute, and deploy again."
+  fi
 }
 
-start_program() {
+check_packages() {
+  if [[ ! -d $opt/packages/$packages_id ]]; then
+    stop "This version needs other Python packages than the LED Pi has." \
+      "Connect the LED Pi to the internet and run the setup script once." \
+      "docs/set-up-led-pi.md says how, under 'Run the script again'."
+  fi
+}
+
+# Return the ID of the version that runs, or nothing.
+find_current() {
+  if [[ -e $opt/current ]]; then basename "$(readlink "$opt/current")"; fi
+}
+
+describe() {
+  python3 -I -B "$opt/releases/$id/led_pi/version.py" "$opt/releases/$1"
+}
+
+# Start the new version. If it doesn't run, the last good one comes back.
+start_version() {
+  local result=0 problem="didn't start"
+  local log=$root/run/ledpi-switch.log  # led_pi/switch.sh writes it.
+  rm -f -- "$log"
+  # A service of its own, so it goes on if this script ends, such as after a lost connection.
+  # systemd runs "end" after "try" in any case, even if something stopped "try".
+  # The limits are for "try" and for "end", in seconds. Each of them starts the program once.
+  switching=yes
+  systemd-run --quiet --wait --collect --unit=ledpi-switch \
+    --property=RuntimeMaxSec=120 --property=TimeoutStopSec=120 \
+    --property="ExecStopPost=/bin/bash $switch end" /bin/bash "$switch" try "$id" || result=$?
+  unfinished=""
+  if ((!result)); then return; fi
+  if ((result == 124)); then problem="never showed a frame"; fi  # From timeout.
+  local now
+  now=$(find_current)
+  # It can also be that the version was kept, and that only a later step had a problem.
+  if [[ $now == "$id" && $now != "$before" ]] && bash "$switch" check; then return; fi
+  cat "$log" >&2 || true
+  if [[ $now == "$id" ]]; then
+    stop "" "The program doesn't keep running. Its last messages are above."
+  fi
+  if bash "$switch" check; then
+    stop "" "The new version $problem, so the last good version runs again:" \
+      "  $(describe "$now")" \
+      "The last messages of the new version are above. Fix the problem, and try again."
+  fi
+  stop "" "The new version $problem, and the version from before doesn't run either." \
+    "The last messages of the new version are above. Ask a mentor for help."
+}
+
+# Keep the newest versions and the last good one, so the card never gets full.
+remove_old_releases() {
+  local other
+  # shellcheck disable=SC2012  # The names are IDs, with only letters and numbers.
+  ls -t "$opt/releases" | tail -n "+$((releases_to_keep + 1))" | while read -r other; do
+    if [[ $other != "$id" && $other != "$before" ]]; then
+      # Take away its name first. Otherwise, a version that is only half removed after a
+      # sudden restart would look complete.
+      mv -- "$opt/releases/$other" "$opt/releases/.new.$other"
+      rm -rf -- "$opt/releases/.new.$other"
+    fi
+  done
+}
+
+set_up() {
+  check_board
+  check_season "$here"
+  check_rights
+  find_missing
+  find_packages_id "$here"
+  check_internet
+
+  start_changing "The setup isn't finished. If there is a problem above, look at that first.
+Run the same command again to go on."
+  install_system_packages
+  install_python_packages
+  make_program_user
+  install_code
+  turn_off_audio
+  if [[ -z $before || -e $restart_needed ]]; then
+    # There is no version to go back to, or this one can't run before the restart.
+    bash "$switch" keep "$id"
+    before=$id
+  fi
+  unfinished=""
   if [[ -e $restart_needed ]]; then
     say "" "The LED Pi is set up. Restart it now, and the program starts by itself:" "    sudo reboot"
     return
   fi
   say "Starting the program."
-  systemctl restart ledpi.service
-  sleep 5  # Time for a program that can't start to stop at least once.
-  local state
-  state=$(systemctl show --property=ActiveState --property=NRestarts ledpi.service)
-  if [[ $state != *ActiveState=active* || $state != *NRestarts=0* ]]; then
-    journalctl --unit=ledpi.service --lines=20 --output=cat --no-pager >&2 || true
-    stop "" "The LED Pi is set up, but the program doesn't keep running. Its last messages are above."
-  fi
+  start_version
   say "" "The LED Pi is set up, and the program is running."
 }
 
+deploy() {
+  check_rights
+  check_is_set_up
+
+  start_changing \
+    "The deploy stopped, and nothing changed. The LED Pi still has the version from before."
+  check_packages
+  install_code
+  say "Before: $(describe "$before")"
+  if [[ $id == "$before" ]] && systemctl is-active --quiet ledpi.service; then
+    unfinished=""
+    say "The LED Pi already runs this version, so there is nothing to do."
+    return
+  fi
+  say "New:    $(describe "$id")" "Starting the new version. The LEDs go dark for a moment."
+  unfinished="The LED Pi goes on by itself. It keeps the new version only if that one runs."
+  start_version
+  say "The new version runs."
+}
+
 main() {
+  local only_deploy=""
   if (($#)); then
     case $1 in
+      --deploy) only_deploy=yes ;;
       -h | --help) printf '%s\n' "$usage"; exit ;;
       *) printf '%s\n' "This script has no option $1." "$usage" >&2; exit 2 ;;
     esac
@@ -302,29 +428,7 @@ main() {
   cd /
   check_system
   check_code "$here"
-  check_board
-  check_season "$here"
-  check_rights
-  find_missing
-  find_packages_id "$here"
-  check_internet
-
-  take_lock
-  changing=yes
-  trap finish EXIT
-  trap 'exit 130' INT TERM HUP
-  mkdir -p "$opt/packages" "$opt/releases"
-  remove_unfinished  # From a run that couldn't clean up.
-  copy_code
-  install_system_packages
-  install_python_packages
-  make_program_user
-  install_code
-  turn_off_audio
-  install_service
-  sync
-  changing=""
-  start_program
+  if [[ -n $only_deploy ]]; then deploy; else set_up; fi
   exit  # Now, so Bash doesn't read lines that someone added to this file meanwhile.
 }
 

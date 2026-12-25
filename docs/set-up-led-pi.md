@@ -79,11 +79,11 @@ Do this on the laptop.
    sudo journalctl -u ledpi
    ```
 
-   You see `Looking for the robot at` and the robot's address. This works without the strip too.
+   You see the version of the code, then `Looking for the robot at` and the robot's address. This works without the strip too.
 4. Press `q` to close that list.
 5. Connect the LED Pi to the robot's network. When the robot sends a mode, the strip shows that mode's pattern.
 
-The LED Pi is ready. The program starts every time the LED Pi turns on, and it starts again if it ever stops.
+The LED Pi is ready. The program starts every time the LED Pi turns on, and it starts again if it ever stops. To put your own changes on it, [deploy them](deploy.md).
 
 ## If something goes wrong
 
@@ -95,9 +95,10 @@ The script stops with a message that says what is wrong. Fix that, and run the s
 | `REMOTE HOST IDENTIFICATION HAS CHANGED` | This is normal if you replaced an LED Pi or wrote its card again. Type `ssh-keygen -R ledpi.local` on the laptop, then connect again |
 | `Permission denied` after the password | Try the username and the password again. If you lost them, write the card again |
 | `The LEDs can't start.` | The lines after it say what is wrong and in which file, such as `settings.py`. Fix the file on GitHub, then [run the script again](#run-the-script-again) |
-| `This script is already running` | An earlier run is still busy, such as after a lost connection. Wait a few minutes and try again |
+| `A setup or a deploy is already running` | An earlier run is still busy, such as after a lost connection. Wait a few minutes and try again |
 | The log doesn't say `Looking for the robot at` | Its last lines say why. If they are about a file, fix it on GitHub and [run the script again](#run-the-script-again). If they are about the strip or the board, ask a mentor |
 | `The program doesn't keep running` | The same. The lines above it are the end of the log |
+| `so the last good version runs again` | The code that you just downloaded doesn't start. The lines above say why. Fix it on GitHub and [run the script again](#run-the-script-again) |
 
 These commands work on the LED Pi:
 
@@ -110,7 +111,9 @@ These commands work on the LED Pi:
 
 ## Run the script again
 
-This is safe at any time. The script does only what is missing. It also puts the code that you just downloaded on the LED Pi, and starts it. The LED Pi needs internet for this, to download the code.
+If you only want to change the code, [deploy it](deploy.md). That is quicker, and it needs no internet. Run the script again if a deploy tells you to, or if the setup didn't finish.
+
+This is safe at any time. The script does only what is missing. It also puts the code that you just downloaded on the LED Pi, and starts it. If that code doesn't start, the last good version runs again. The LED Pi needs internet for this, to download the code.
 
 1. Connect to the LED Pi with `ssh`, as before.
 2. Remove the old download, so no old files stay in it:
@@ -142,6 +145,6 @@ To compare two LED Pis, type this on both:
 readlink /opt/ledpi/current
 ```
 
-You see `releases/` and an ID, which the script makes from the code and the list of Python packages. If the ID is the same on both, the LED code and the Python packages are the same. If it isn't, [run the script again](#run-the-script-again) on both.
+You see `releases/` and an ID, which the script makes from the code, its commit and the list of Python packages. A deploy of the same commit gives the same ID. If the ID is the same on both, the LED code and the Python packages are the same. If it isn't, [run the script again](#run-the-script-again) on both.
 
 The script installs only what is missing, and it never updates the whole system. If you need two LED Pis that match as closely as possible, set them up on the same day.

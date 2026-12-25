@@ -37,6 +37,7 @@ class SetUpTest(unittest.TestCase):
     def start_again(self):
         """Get another pretend LED Pi, with a new system."""
         self.led_pi = PretendLedPi(tempfile.mkdtemp(dir=self.folder))
+        self.addCleanup(self.led_pi.turn_off)
 
     def set_up(self, *options, code=0):
         """Run the script and return what it says. The test fails if the exit code is another."""
@@ -133,7 +134,8 @@ class FirstRunTest(SetUpTest):
         text = self.set_up()
 
         self.assertIn("sudo reboot", text)
-        self.assertIn("systemctl enable ledpi.service", self.led_pi.calls)
+        # Not a link into the folder of this version, because a later deploy removes that one.
+        self.assertEqual(os.readlink(self.led_pi.starts_with_system), "../ledpi.service")
         users = [call.split()[-1] for call in self.led_pi.calls if call.startswith("useradd")]
         self.assertEqual(users, [OWN_USER])  # The user that the program becomes.
         python, *options = self.led_pi.read_start_command()
@@ -213,14 +215,15 @@ class FirstRunTest(SetUpTest):
                 self.assertEqual(started, not says)
 
     def test_a_program_that_does_not_keep_running_is_explained(self):
-        self.set_up()
+        worker = self.repo / "led_pi" / "worker.py"
+        worker.write_text("raise OSError('a pretend problem')\n")
+        self.set_up()  # It doesn't start the program, because the LED Pi has to restart first.
         self.led_pi.restart()
-        self.led_pi.keeps_running = "no"
 
         text = self.set_up(code=1)
 
         self.assertIn("doesn't keep running", text)
-        self.assertIn("The LEDs can't start.", text)  # From the program's log.
+        self.assertIn("a pretend problem", text)  # From the program's log.
 
 
 class ChangeDuringARunTest(SetUpTest):
@@ -332,7 +335,7 @@ class AnotherRunTest(SetUpTest):
     def test_runs_that_do_not_finish_and_then_one_that_does(self):
         self.set_up()
         complete = self.led_pi.list_files()
-        steps = ["apt-get", "pip install", "useradd", "sync", "systemctl enable"]
+        steps = ["apt-get", "pip install", "useradd", "sync"]
         for attribute, code in {"fails": 1, "stops": 130}.items():
             self.start_again()
             for step in steps:

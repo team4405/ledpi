@@ -21,5 +21,5 @@ A folder gets its name only when it is complete. Changing the one link `current`
 
 - A deploy can't copy straight into `/opt/ledpi`. It has to send the new version to a folder that a login owns. Then one small step with `sudo` puts it in `releases/` and changes `current`.
 - That step first makes root's own copy, in a folder that only root can read, and checks the copy. After that it reads only the copy. The person could change their files after a check, or make one a link. Root would follow a link to any file, and then everybody could read it. For the same reason, it reads the person's files with their rights, and it stops if the copy has a link.
-- To go back to the last good version, point `current` at its folder again.
+- To go back to the last good version, start its folder again. [ADR 0006](0006-try-a-new-version-before-keeping-it.md) says how a deploy does that.
 - A new version with other packages needs the setup script and internet once. If its `packages/ID/` is already there, it needs neither.

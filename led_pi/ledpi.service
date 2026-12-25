@@ -1,5 +1,5 @@
 # Starts the LEDs when the LED Pi turns on, and again after they stop for any reason.
-# set_up_led_pi.sh puts this file in /etc/systemd/system.
+# In /etc/systemd/system is a link to this file, through the link "current".
 
 [Unit]
 Description=The LED Pi program
@@ -9,6 +9,10 @@ StartLimitIntervalSec=0
 # connection pattern.
 
 [Service]
+# The service has started when the program says so, with led_pi/ready.py. There is no time
+# limit, because LEDs that show only some patterns are better than none. A deploy has one.
+Type=notify
+TimeoutStartSec=infinity
 # "current" is a link to the version that runs.
 ExecStart=/opt/ledpi/current/.venv/bin/python /opt/ledpi/current/run_leds.py
 Restart=always

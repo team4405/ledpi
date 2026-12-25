@@ -211,7 +211,23 @@ The robot is the NetworkTables server, and the LED Pi is a client. The robot cod
 | `/LEDs/alliance` | `red` or `blue`, in small letters. Send `unknown` until the robot knows its alliance |
 | `/LEDs/modeListVersion` | The version of the robot's copy of the mode list |
 
-The names are also in `led_pi/topics.py` and `java/leds/Leds.java`. Change them in all three places. The next section has Java code that sends them.
+The names are also in `led_pi/topics.py` and `java/leds/Leds.java`. Change them in all three places. [Connect the robot code](#connect-the-robot-code) has Java code that sends them.
+
+## Put the code on the LED Pi
+
+One command checks your code, puts it on the LED Pi and starts it. You need Python 3.10 or newer, and you don't need internet. Use your own username on the LED Pi in place of `NAME`.
+
+| Your computer | Command |
+| --- | --- |
+| Windows | `py deploy.py NAME@ledpi.local` |
+| Mac or Linux | `python3 deploy.py NAME@ledpi.local` |
+
+1. If it asks for a password, type the one of the LED Pi and press Enter. It can ask twice.
+2. Wait for `The new version runs.` If the new version doesn't start, the last good version runs again, and the command says so.
+
+You get a warning if the code isn't committed or merged yet, and you can still deploy it. Add `--show-version` to see which version the LED Pi has now.
+
+[Put the code on the LED Pi](docs/deploy.md) has every step, and what to do if something goes wrong.
 
 ## Connect the robot code
 
@@ -281,7 +297,7 @@ You need Python 3.12 or newer. Set up once. This makes private folders for the t
 - `.venv-2027` is for the test that acts as a robot with the 2027 control system.
 - `.wpilib-2027` is for the test that compiles the Java files with WPILib 2027. That test also needs Java 25. The tests that run `Leds.java` need Java 17 or newer. The tests use the Java in `JAVA_HOME`. Without that, they use the one that the command `javac` starts.
 
-If one of these is missing, its tests are skipped on your computer. On Windows, the tests of `set_up_led_pi.sh` are skipped too. They all run on a pull request.
+If one of these is missing, its tests are skipped on your computer. On Windows, the tests of `set_up_led_pi.sh` and `deploy.py` are skipped too. They all run on a pull request.
 
 On Mac or Linux:
 
@@ -330,9 +346,11 @@ In a new terminal, run the `activate` line again first. The same tests run on ev
 | `run_leds.py` | The program that runs the LEDs, on the LED Pi or on a laptop |
 | `led_pi/` | How that program works |
 | `set_up_led_pi.sh` | The script that [sets up an LED Pi](docs/set-up-led-pi.md) |
+| `deploy.py` | The command that [puts the code on the LED Pi](docs/deploy.md) |
+| `deploying/` | How that command works |
 | `pretend_robot.py` | The command that acts as the robot |
 | `tests/` | The tests |
-| `docs/` | How to set up an LED Pi, and why we made our main choices |
+| `docs/` | How to set up an LED Pi, how to put code on it, and why we made our main choices |
 
 When you make a season repo from this one, put its name in `simulator/repo.js`, so the GitHub link opens the right page. Put it in the commands in `docs/set-up-led-pi.md` too: the line that gets the code from GitHub, and the one that removes the old download.
 

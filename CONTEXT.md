@@ -92,6 +92,10 @@ _Avoid_: Fork, branch
 Copying one version of the code from a laptop to the LED Pi and starting it.
 _Avoid_: Upload, flash, push
 
+**Last good version**:
+The version of the code that ran on the LED Pi before a deploy. It runs again if the new one doesn't start.
+_Avoid_: Backup, rollback
+
 **Bench test**:
 Running the real LED Pi and strip on a table, with a laptop acting as the robot.
 _Avoid_: Simulation, robot test

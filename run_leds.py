@@ -28,6 +28,7 @@ from led_pi.root import stop_being_root
 from led_pi.settings import read_address
 from led_pi.start import load_or_stop
 from led_pi.stopping import Stopping
+from led_pi.version import describe, is_marked
 
 SEASON = Path(__file__).resolve().parent / "season"
 
@@ -71,6 +72,8 @@ def main():
 
     season, settings = load_or_stop(SEASON)
     log = Log()
+    if is_marked(SEASON.parent):  # A copy of the repo on a laptop isn't.
+        log.say(f"Version: {describe(SEASON.parent)}")
     stopping = Stopping()
     strip = make_strip(season.layout, settings, options.pretend_strip)
     stop_being_root(SEASON.parent)  # Before any pattern runs, and before we use the network.

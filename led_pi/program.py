@@ -5,6 +5,7 @@ from time import monotonic, sleep
 from engine import Engine
 from led_pi.drawer import Drawer, Request
 from led_pi.mode_list import find_version
+from led_pi.ready import Ready
 
 FRAMES_PER_SECOND = 50
 
@@ -45,10 +46,13 @@ class Connection:
 
 def follow_robot(folder, season, robot, strip, log, stopping):
     """Show what the robot asks for."""
+    ready = Ready(log)
     drawer = Drawer(folder, season, log)
     connection = Connection(log, find_version(season.modes))
 
     def draw(time, seconds):
+        if drawer.has_drawn:  # Then the strip already shows a frame from the patterns' Python.
+            ready.say()
         message = robot.read()
         connection.update(message)
         request = Request(message.mode, message.alliance, message.connected)

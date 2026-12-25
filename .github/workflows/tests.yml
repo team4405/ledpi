@@ -30,6 +30,9 @@ jobs:
       - name: Check the season
         run: python check.py
 
+      - name: Start the deploy command with the same Python
+        run: python deploy.py --help
+
   tests:
     name: Run all tests
     runs-on: ubuntu-24.04
@@ -67,8 +70,8 @@ jobs:
         run: curl --config tests/wpilib-2027.txt
 
       # GitHub's computers already have shellcheck.
-      - name: Check the shell script
-        run: shellcheck set_up_led_pi.sh
+      - name: Check the shell scripts
+        run: shellcheck set_up_led_pi.sh led_pi/switch.sh
 
       - name: Run all tests
         run: python -m unittest -v
