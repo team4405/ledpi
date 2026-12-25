@@ -1,0 +1,429 @@
+"""Tests for check.py, the command that says whether a season is safe to use."""
+
+import ast
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from tests.seasons import write_season
+
+REPO = Path(__file__).parents[1]
+ON_A_LAPTOP = [sys.executable, str(REPO / "tests" / "laptop.py")]
+
+LAYOUT = [{"name": "ring", "leds": 3}, {"name": "side", "leds": 5}]
+DRAW = "def draw(strip, alliance, time):\n"
+GOOD = f"{DRAW}    strip.fill(alliance.color)\n"
+
+
+class CheckTest(unittest.TestCase):
+    """Runs the command in a copy of the repo, with a small season."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.repo = Path(folder.name) / "ledpi"
+        no_cache = shutil.ignore_patterns("__pycache__")
+        for name in ["engine", "season_check"]:
+            shutil.copytree(REPO / name, self.repo / name, ignore=no_cache)
+        shutil.copy(REPO / "check.py", self.repo)
+        self.season = self.repo / "season"
+        self.season.mkdir()
+
+    def check(self, patterns, **files):
+        """Check a season with these patterns. Return the exit code and what the command says.
+
+        files: the text of a file that replaces the usual one, such as modes="MODES = 5".
+        """
+        write_season(self.season, LAYOUT, patterns)
+        for name, source in files.items():
+            # With the invisible mark that some Windows editors put first.
+            (self.season / f"{name}.py").write_text(source, encoding="utf-8-sig")
+        return self.run_command()
+
+    def run_command(self, **env):
+        """Run the command as on a laptop. env: environment variables to change."""
+        done = subprocess.run(
+            [*ON_A_LAPTOP, str(self.repo / "check.py")],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            # GitHub sets this one when it runs the tests.
+            env={**os.environ, "GITHUB_ACTIONS": "", **env},
+            encoding="utf-8",
+            timeout=60,
+        )
+        self.assertNotIn("Traceback", done.stdout)
+        return done.returncode, done.stdout
+
+    def test_a_good_season_is_safe(self):
+        code, text = self.check({"AUTO": GOOD, "READY": GOOD})
+
+        self.assertEqual(code, 0, text)
+        self.assertIn("The season is safe to use.", text)
+        self.assertNotIn("Problem", text)
+
+    def test_every_broken_pattern_is_listed_with_its_line(self):
+        code, text = self.check(
+            {
+                "GOOD": GOOD,
+                "TYPO": f"{DRAW}    strip.fil((0, 255, 0))\n",
+                "UNREADABLE": "def draw(strip, alliance, time)\n    pass\n",
+                "LATE": f"{DRAW}    strip.fill((time * 10, 0, 0))\n",
+                "HOURS": f"{DRAW}    strip.fill((time / 14, 0, 0))\n",
+                "BLUE": f"{DRAW}    if alliance.name == 'blue':\n        1 / 0\n",
+                "UNKNOWN": f"{DRAW}    alliance.name.upper()\n",
+                "TWO": f"{DRAW}    if time > 5:\n        oops\n    [][int(1 - time)]\n",
+                "FOREVER": f"{DRAW}    while time > 2:\n        strip.fill((0, 255, 0))\n",
+                "C_CODE": f"{DRAW}    sum(range(10**13))\n",
+                "PACKAGE": f"import playwright\n{GOOD}",
+                "LOADING": "while True:\n    pass\n",
+                "STOPS": f"{DRAW}    import os\n    os._exit(0)\n",
+                "EXITS": f"{DRAW}    exit()\n",
+                "SLOW": f"from time import sleep\n{DRAW}    sleep(0.04)\n",
+                "PRINTS": f"print('Hello')\n{GOOD}    print('{{', flush=True)\n",
+                # In the same Python, this would break every pattern that uses fill.
+                "SPOILS": "from engine.strip import Leds\nLeds.fill = None\n"
+                f"{DRAW}    strip.chase(alliance.color, time)\n",
+            }
+        )
+
+        self.assertEqual(code, 1, text)
+        # The engine explains most mistakes, and tests/test_mistakes.py checks its words.
+        for place, words in [
+            ("typo.py, line 2", "The TYPO pattern"),
+            ("unreadable.py, line 1", "The UNREADABLE pattern"),
+            ("late.py, line 2", "It first happens when time is 25."),
+            ("hours.py, line 2", "It first happens when time is 3600."),
+            ("blue.py, line 3", "It happens when the alliance is blue."),
+            ("unknown.py, line 2", "It happens when the alliance isn't known yet."),
+            ("two.py, line 3", "It first happens when time is 6."),
+            ("two.py, line 4", "The TWO pattern"),
+            ("forever.py, line ", "The FOREVER pattern took too long."),
+            ("loading.py, line ", "The LOADING pattern took too long."),
+            ("slow.py, line 3", "a line that waits, such as sleep."),
+            ("c_code.py, line 2", "The C_CODE pattern took too long."),
+            ("stops.py", "The STOPS pattern made Python stop."),
+            ("exits.py, line 2", "The EXITS pattern"),
+            # The LED Pi doesn't have the packages that the tests use.
+            ("package.py, line 1", "The PACKAGE pattern"),
+        ]:
+            with self.subTest(place=place, words=words):
+                self.assertIn(words, self.problem_at(f"patterns/{place}", text))
+        self.assertIn("It has 15 problems.", text)
+        self.assertNotIn("good.py", text)
+        self.assertNotIn("prints.py", text)
+        self.assertNotIn("spoils.py", text)
+
+    def test_modes_and_patterns_that_do_not_match(self):
+        write_season(self.season, LAYOUT, {"AUTO": GOOD, "REDY": GOOD, "AIMING (1)": GOOD})
+        # The LED Pi can't find this one, even if a laptop can.
+        (self.season / "patterns" / "Slow.py").write_text(GOOD, encoding="utf-8")
+
+        code, text = self.check(
+            {"Teleop": GOOD, "TELEOP": GOOD},
+            modes="""\
+MODES = [
+    "AUTO",
+    "READY",
+    "Teleop",
+    "AUTO",
+    "TELEOP",
+    "2AIM",
+    "TWO WORDS",
+    "",
+    "new",
+    "true",
+    "_",
+    READY := 5,
+    None,
+    "SLOW",
+]
+""",
+        )
+
+        self.assertEqual(code, 1, text)
+        for place, words in [
+            ("modes.py, line 3", "The mode 'READY' has no pattern."),
+            ("modes.py, line 3", "It needs the file season/patterns/ready.py. Did you mean 'redy.py'?"),
+            ("modes.py, line 5", "The mode 'AUTO' is in the list more than once."),
+            ("modes.py, line 6", "The modes 'Teleop' and 'TELEOP' have the same pattern, teleop.py."),
+            ("modes.py, line 7", "'2AIM' can't be a mode's name."),
+            ("modes.py, line 8", "'TWO WORDS' can't be a mode's name."),
+            ("modes.py, line 9", "'' can't be a mode's name."),
+            ("modes.py, line 10", "Java uses 'new' for something else."),
+            ("modes.py, line 11", "Java uses 'true' for something else."),
+            ("modes.py, line 12", "Java uses '_' for something else."),
+            ("modes.py\n", "Each mode is a name in quotes. This one is 5."),
+            ("modes.py\n", "Each mode is a name in quotes. This one is None."),
+            ("modes.py, line 15", "season/patterns/slow.py. Did you mean 'Slow.py'?"),
+            ("patterns/Slow.py", "Did you mean 'slow.py'?"),
+            ("patterns/redy.py", "No mode uses redy.py"),
+            ("patterns/redy.py", "Did you mean 'ready.py'?"),
+            ("patterns/aiming (1).py", "No mode uses aiming (1).py"),
+        ]:
+            with self.subTest(place=place, words=words):
+                self.assertIn(words, self.problem_at(place, text))
+
+    def test_a_problem_in_the_mode_list_does_not_hide_a_broken_pattern(self):
+        broken = f"{DRAW}    oops\n"
+        for modes, words in [
+            ("MODES = ['AUTO', 'AUTO']", "'AUTO' is in the list more than once."),
+            ("MODES = []", "The mode list is empty."),
+            ("MODES = 5", "This file needs a list named MODES."),
+            ("while True: pass", "The mode list took too long."),
+            ("import os; os._exit(0)", "The mode list made Python stop."),
+        ]:
+            with self.subTest(modes=modes):
+                code, text = self.check({"AUTO": broken}, modes=modes)
+
+                self.assertEqual(code, 1, text)
+                self.assertIn(words, self.problem_at("modes.py", text))
+                self.assertIn("The AUTO pattern has a mistake", text)
+
+    def test_a_problem_in_the_layout(self):
+        for layout, all_words in [
+            (
+                "LAYOUT = [{'name': 'ring'}, {'leds': 2}]",
+                ["The section 'ring' needs \"leds\"", "Section 2 needs a name in quotes."],
+            ),
+            ("LAYOUT = []", ["The layout is empty. Add at least one section."]),
+            ("while True: pass", ["The layout took too long."]),
+        ]:
+            with self.subTest(layout=layout):
+                code, text = self.check({"AUTO": GOOD}, layout=layout, modes="MODES = ['AUTO'] * 2")
+
+                self.assertEqual(code, 1, text)
+                for words in [*all_words, "The patterns weren't drawn"]:
+                    self.assertIn(words, self.problem_at("layout.py", text))
+                self.assertIn("'AUTO' is in the list more than once.", text)
+
+    def test_a_pattern_that_flashes_too_fast(self):
+        white = "strip.fill((255, 255, 255))"
+        on_off = "strip['side'].fill((90, 90, 90) if {} else (0, 0, 0))"
+        steps = "strip.fill([(255, 0, 0), (0, 255, 0), (0, 0, 255)][int(time * {}) % 3])"
+        # On and off, but each edge is a fade of 0.03 seconds.
+        soft = (
+            "part = time * {0} % 1; edge = 0.03 * {0}; "
+            "strip['side'].fill([250 * max(0, min(1, part / edge, 1 - (part - 0.5) / edge))] * 3)"
+        )
+        too_fast = {
+            "ON_OFF": on_off.format("time * 6 % 1 < 0.5"),
+            "A_BIT_TOO_FAST": on_off.format("time * 5.2 % 1 < 0.5"),
+            # As fast as the check looks, and twice and half as fast.
+            "HIDDEN_100": on_off.format("(time * 100 + 0.25) % 1 < 0.5"),
+            "HIDDEN_200": on_off.format("(time * 200 + 0.25) % 1 < 0.5"),
+            "HIDDEN_50": on_off.format("(time * 50 + 0.25) % 1 < 0.5"),
+            "SHORT": on_off.format("time * 10 % 1 < 0.05"),
+            "EVERY_FRAME": "n.append(0); " + on_off.format("len(n) % 2"),
+            "DIM": "strip['side'].fill((40, 40, 40) if time * 6 % 1 < 0.5 else (10, 10, 10))",
+            "RED_BLUE": "strip['side'].fill((255, 0, 0) if time * 6 % 1 < 0.5 else (0, 0, 255))",
+            "THREE_COLORS": steps.format(12),
+            "RANDOM": "strip.fill([random.randrange(256) for part in range(3)])",
+            "FAST_PULSE": "strip['side'].pulse((255, 90, 0), time, seconds=0.15)",
+            "FAST_CHASE": "strip['side'].chase((0, 255, 0), time, speed=60)",
+            "FAST_RAINBOW": "strip['side'].rainbow(time, seconds=0.1)",
+            "SMOOTH_RED_BLUE": (
+                "wave = (1 + math.sin(time * 40)) / 2; strip.fill((120 * wave, 0, 120 - 120 * wave))"
+            ),
+            # Its brightness pulses 8 times each second, but no color is in every pulse.
+            "CHANGING_PULSE": (
+                "turns = time * 8; wave = (1 - math.cos(turns * 2 * math.pi)) / 2; "
+                "strip.fill([120 * wave if int(turns) % 3 == part else 0 for part in range(3)])"
+            ),
+            "SOFT_EDGES": soft.format(5.3),
+            "LATE": "strip.fill((0, 0, 0)); time > 28 and int(time * 12) % 2 and " + white,
+            "ONLY_BLUE": on_off.format("time * 6 % 1 < 0.5 and alliance.name == 'blue'"),
+        }
+        slow_enough = {
+            "SOLID": white,
+            "FIVE": on_off.format("time * 5 % 1 < 0.5"),
+            "FIVE_COLORS": steps.format(10),
+            "FIVE_PULSES": "strip.pulse((255, 90, 0), time, seconds=0.2)",
+            "PULSE": "strip.pulse((255, 255, 255), time, seconds=0.5)",
+            "RAINBOW": "strip.rainbow(time)",
+            "QUICK_RAINBOW": "strip.rainbow(time, seconds=1)",
+            "CHASE": "strip.chase((255, 0, 0), time)",
+            "QUICK_CHASE": "strip.chase((255, 0, 0), time, speed=8, length=1, gap=1)",
+            "THREE_SOFT_EDGES": soft.format(3),
+            "FOUR_SOFT_EDGES": soft.format(4),
+            "FIVE_SOFT_EDGES": soft.format(5),
+            "SLOW_RAINBOW": "strip.rainbow(time, seconds=20)",
+            "DARK_RAINBOW": "strip.rainbow(time, seconds=10, brightness=0.5)",
+            "SLOW_PULSE": "strip.pulse((255, 90, 0), time, seconds=8)",
+            "SLOW_FADE": "strip.fill([25 * abs(time % 20 - 10)] * 3)",
+            "ONE_CHANGE": "strip.fill((255, 0, 0) if time > 20 else (0, 0, 255))",
+            "FIVE_AT_ONCE": on_off.format("time % 2 < 0.5 and time * 10 % 1 < 0.5"),
+        }
+        code, text = self.check(
+            {
+                mode: f"import math, random\nn = []\n{DRAW}    {line}\n"
+                for mode, line in {**too_fast, **slow_enough}.items()
+            }
+        )
+
+        self.assertEqual(code, 1, text)
+        for mode in too_fast:
+            with self.subTest(too_fast=mode):
+                part = self.problem_at(f"patterns/{mode.lower()}.py", text)
+                self.assertIn(f"The {mode} pattern flashes too fast in ", part)
+                self.assertIn("The limit is 5 flashes in one second.", part)
+        for mode in slow_enough:
+            with self.subTest(slow_enough=mode):
+                self.assertNotIn(f"/{mode.lower()}.py", text)
+        self.assertIn("in the section 'side'.", self.problem_at("patterns/on_off.py", text))
+        self.assertIn("in the sections 'ring', 'side'.", self.problem_at("patterns/random.py", text))
+        self.assertIn("the alliance is blue.", self.problem_at("patterns/only_blue.py", text))
+        self.assertIn("at least 6 times", self.problem_at("patterns/on_off.py", text))
+
+    def test_a_dimmed_pattern_is_a_warning(self):
+        layout = "LAYOUT = [{'name': 'ring', 'leds': 26}, {'name': 'side', 'leds': 100}]"
+        code, text = self.check(
+            {
+                "AUTO": GOOD,
+                "WHITE": f"{DRAW}    strip.fill((255, 255, 255))\n",
+                "UNKNOWN": f"{DRAW}    if alliance.name is None:\n"
+                "        strip.fill((200, 200, 200 if time > 29 else 0))\n",
+            },
+            layout=layout,
+        )
+
+        self.assertEqual(code, 0, text)
+        self.assertIn("The season is safe to use. It has 2 warnings.", text)
+        white = self.problem_at("patterns/white.py", text)
+        self.assertIn("Warning", white)
+        self.assertIn("The WHITE pattern needs 3.90 A. The limit is 2 A.", white)
+        self.assertNotIn("alliance", white)
+        unknown = self.problem_at("patterns/unknown.py", text)
+        self.assertIn("The UNKNOWN pattern needs 3.10 A.", unknown)
+        self.assertIn("It happens when the alliance isn't known yet.", unknown)
+
+    def test_flashes_that_only_the_current_limit_makes(self):
+        # The ring never changes, but the side makes the whole strip dimmer and brighter.
+        code, text = self.check(
+            {
+                "AUTO": f"{DRAW}    strip.fill((255, 255, 255))\n"
+                "    if int(time * 12) % 2:\n"
+                "        strip['side'].fill((0, 0, 0))\n"
+            },
+            layout="LAYOUT = [{'name': 'ring', 'leds': 20}, {'name': 'side', 'leds': 100}]",
+        )
+
+        self.assertEqual(code, 1, text)
+        self.assertIn("flashes too fast in the sections 'ring', 'side'.", text)
+
+    def test_the_built_in_patterns_and_the_fallback_are_checked_too(self):
+        path = self.repo / "engine" / "built_in.py"
+        fast = "strip.fill(WHITE if time * 8 % 1 < 0.5 else (0, 0, 0))"
+        source = path.read_text(encoding="utf-8")
+        for name in ["no_connection", "unknown_mode", "fallback"]:
+            source += f"\n\ndef {name}(strip, alliance, time):\n    {fast}\n"
+        path.write_text(source, encoding="utf-8")
+
+        code, text = self.check({"AUTO": GOOD})
+
+        self.assertEqual(code, 1, text)
+        for owner in ["'no connection' pattern", "'unknown mode' pattern", "fallback"]:
+            self.assertIn(f"The {owner} flashes too fast", text)
+        self.assertIn(": engine/built_in.py\n", text)
+        self.assertIn("Students don't write this one, so tell a mentor.", text)
+        self.assertIn("It has 3 problems.", text)
+
+    def test_a_pull_request_shows_each_problem_at_its_line(self):
+        write_season(
+            self.season,
+            LAYOUT,
+            {
+                "AUTO": f"{DRAW}    strip.fil((0, 255, 0))\n",
+                "100%, SURE": GOOD,
+            },
+        )
+
+        code, text = self.run_command(GITHUB_ACTIONS="true")
+
+        self.assertEqual(code, 1, text)
+        commands = [line for line in text.splitlines() if line.startswith("::")]
+        self.assertEqual(len(commands), 2, text)
+        self.assertTrue(
+            commands[0].startswith(
+                "::error file=season/modes.py,line=1,title=Season check::'100%25, SURE' can't be"
+            ),
+            commands[0],
+        )
+        self.assertTrue(
+            commands[1].startswith(
+                "::error file=season/patterns/auto.py,line=2,title=Season check::"
+                "The AUTO pattern has a mistake on line 2 of auto.py.%0A"
+            ),
+            commands[1],
+        )
+        self.assertIn("The season isn't safe to use. It has 2 problems.", text)
+
+    @unittest.skipIf(os.name == "nt", "Windows can't send Ctrl+C to only one program.")
+    def test_ctrl_c_stops_the_command(self):
+        write_season(self.season, LAYOUT, {"AUTO": "while True:\n    pass\n"})
+        command = subprocess.Popen(
+            [*ON_A_LAPTOP, str(self.repo / "check.py")],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            encoding="utf-8",
+        )
+        self.addCleanup(command.stdout.close)
+        self.addCleanup(command.wait, timeout=5)
+        self.addCleanup(command.kill)
+        self.assertIn("Checking the season.", command.stdout.readline())
+
+        command.send_signal(signal.SIGINT)
+
+        self.assertEqual(command.wait(timeout=20), 1)
+        text = command.stdout.read()
+        self.assertIn("The check was stopped", text)
+        self.assertNotIn("safe to use", text)
+        self.assertNotIn("Traceback", text)
+
+    def test_a_folder_without_a_season(self):
+        shutil.rmtree(self.season)
+
+        code, text = self.run_command()
+
+        self.assertEqual(code, 1, text)
+        self.assertIn("Python can't find the file modes.py.", text)
+        self.assertIn("Python can't find the file layout.py.", text)
+
+    def problem_at(self, place, text):
+        """Return what the command says about this file and line."""
+        found = [part for part in text.split("\n\n") if f": season/{place}" in part]
+        self.assertNotEqual(found, [], f"Nothing is about {place} in:\n{text}")
+        return "\n".join(found)
+
+
+class OldPythonTest(unittest.TestCase):
+    def test_an_old_python_says_what_to_do(self):
+        code = (
+            "import runpy, sys; sys.version_info = (3, 9, 6, 'final', 0); "
+            "runpy.run_path(sys.argv[1], run_name='__main__')"
+        )
+        done = subprocess.run(
+            [sys.executable, "-c", code, str(REPO / "check.py")],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("The check needs Python 3.10 or newer. This is Python 3.9.", done.stderr)
+        self.assertIn("https://www.python.org/downloads/", done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+
+    def test_an_old_python_can_read_the_whole_file(self):
+        # It has to, before it can say that it is old. tests/test_simulate.py says more.
+        source = (REPO / "check.py").read_text(encoding="utf-8")
+
+        ast.parse(source, feature_version=(3, 6))
+
+
+if __name__ == "__main__":
+    unittest.main()

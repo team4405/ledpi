@@ -70,6 +70,21 @@ class PatternTest(unittest.TestCase):
         self.folder = folder.name
         self.layout = [("ring", 2), ("side", 3)]
 
+    def test_a_byte_order_mark_changes_nothing(self):
+        # Some Windows editors start every file with this invisible character.
+        layout = [{"name": "ring", "leds": 2}]
+        source = "def draw(strip, alliance, time):\n    strip.fill((0, 255, 0))\n"
+        write_season(self.folder, layout, {"AUTO": source})
+        for path in Path(self.folder).rglob("*.py"):
+            path.write_text(path.read_text(encoding="utf-8"), encoding="utf-8-sig")
+
+        season = load_season(self.folder)
+        frame = Engine(season).draw("AUTO", "red", connected=True, time=0.0)
+
+        self.assertEqual((season.modes, season.layout), (["AUTO"], layout))
+        self.assertIsNone(frame.error)
+        self.assertEqual(frame.colors, [(0, 127, 0)] * 2)
+
     def draw_frame(self, *lines, alliance="red", time=0.0):
         """Return the frame for a pattern with these lines in its draw function."""
         layout = [{"name": name, "leds": leds} for name, leds in self.layout]

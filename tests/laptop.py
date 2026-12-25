@@ -36,4 +36,5 @@ if __name__ == "__main__":
     mimetypes.add_type("text/plain", ".js")
     sys.addaudithook(stop_at_the_network)
     sys.argv = sys.argv[1:]
+    sys.path[0] = os.path.dirname(sys.argv[0])  # Where Python looks when it runs a file.
     runpy.run_path(sys.argv[0], run_name="__main__")

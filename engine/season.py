@@ -49,47 +49,78 @@ def load_season(folder):
 
 def load_modes(folder):
     """Read only the mode list."""
-    return _load_list(Path(folder) / "modes.py", "MODES", "The mode list", _check_modes)
+    return _raise_or_return(*read_modes(folder))
 
 
 def load_layout(folder):
     """Read only the layout."""
-    return _load_list(Path(folder) / "layout.py", "LAYOUT", "The layout", _check_layout)
+    return _raise_or_return(*read_layout(folder))
 
 
-def _load_list(path, name, owner, check):
-    """Read one list from a file. Raise a Mistake that explains anything wrong with it."""
+def read_modes(folder):
+    """Return the names in the mode list, and the Mistake that explains what is wrong.
+
+    The names are None if the file can't be read. The Mistake is None if all is well.
+    """
+    path = Path(folder) / "modes.py"
+    modes, mistake = _read_list(path, "MODES", "The mode list", _find_mode_mistakes)
+    return modes and [mode for mode in modes if isinstance(mode, str)], mistake
+
+
+def read_layout(folder):
+    """Return the layout and the Mistake, like read_modes. The layout is None after a mistake."""
+    path = Path(folder) / "layout.py"
+    layout, mistake = _read_list(path, "LAYOUT", "The layout", _find_layout_mistakes)
+    return None if mistake else layout, mistake
+
+
+def _raise_or_return(items, mistake):
+    if mistake:
+        raise mistake
+    return items
+
+
+def _read_list(path, name, owner, find_mistakes):
+    """Return one list from a file, and a Mistake that explains everything wrong with it."""
+    items = None
     try:
-        items = _run(path).get(name)
-        if not isinstance(items, list):
+        found = _run(path).get(name)
+        if not isinstance(found, list):
             raise Mistake(f"This file needs a list named {name}.")
-        check(items)
-        return items
+        items = found
+        if mistakes := list(find_mistakes(items)):
+            raise Mistake("\n".join(mistakes))
     except (Exception, SystemExit) as problem:
-        raise Mistake(explain(problem, path, owner)) from problem
+        return items, Mistake(explain(problem, path, owner))
+    return items, None
 
 
-def _check_modes(modes):
+def _find_mode_mistakes(modes):
     for mode in modes:
         if not isinstance(mode, str):
-            raise Mistake(f"Each mode is a name in quotes. This one is {mode!r}.")
+            yield f"Each mode is a name in quotes. This one is {mode!r}."
 
 
-def _check_layout(layout):
+def _find_layout_mistakes(layout):
+    if not layout:
+        yield "The layout is empty. Add at least one section."
     names = set()
+    total = 0
     for number, section in enumerate(layout, start=1):
         name = section.get("name") if isinstance(section, dict) else None
         if not isinstance(name, str):
-            raise Mistake(f"Section {number} needs a name in quotes.")
+            yield f"Section {number} needs a name in quotes."
+            continue
         if name in names:
-            raise Mistake(f"Two sections are named {name!r}. Each section needs its own name.")
+            yield f"Two sections are named {name!r}. Each section needs its own name."
         names.add(name)
         leds = section.get("leds")
-        if not isinstance(leds, int) or leds < 1:
-            raise Mistake(f'The section {name!r} needs "leds", a whole number above 0.')
-    total = sum(section["leds"] for section in layout)
+        if isinstance(leds, int) and leds > 0:
+            total += leds
+        else:
+            yield f'The section {name!r} needs "leds", a whole number above 0.'
     if total > MOST_LEDS:
-        raise Mistake(
+        yield (
             f"The strip has {total} LEDs. The limit is {MOST_LEDS}. "
             "More LEDs go over the current limit, even when they are dark."
         )
@@ -120,5 +151,7 @@ def _find_draw(path):
 def _run(path):
     """Run one Python file and return the names it defines."""
     names = {"__name__": path.stem}
-    exec(compile(path.read_text(encoding="utf-8"), str(path), "exec"), names)
+    # "utf-8-sig" also reads a file that starts with an invisible mark, as some Windows
+    # editors save it.
+    exec(compile(path.read_text(encoding="utf-8-sig"), str(path), "exec"), names)
     return names

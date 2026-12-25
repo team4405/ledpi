@@ -47,11 +47,11 @@ The Raspberry Pi that only runs the LEDs. It is separate from the computers that
 _Avoid_: Coprocessor, the Pi (when a vision computer could be meant)
 
 **Engine**:
-The shared code that turns a mode into LED colors and enforces the limits. Students don't edit it.
+The shared code that turns a mode into LED colors, and keeps every frame inside the brightness and current limits. Students don't edit it.
 _Avoid_: Framework, library, backend
 
 **Limits**:
-The brightness, current and flashing rules that no pattern can break.
+The most brightness, current and flashing that we allow. The engine keeps every frame inside the brightness and current limits. The check finds a pattern that breaks the flashing limit.
 _Avoid_: Settings, safety mode
 
 **Simulator**:

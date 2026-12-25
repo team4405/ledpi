@@ -73,14 +73,22 @@ A color is three numbers from 0 to 255, for red, green and blue.
 
 ### The limits
 
-Two limits keep people and hardware safe. The engine applies them after your pattern has drawn, so you don't have to do anything.
+Three limits keep people and hardware safe. The engine applies the first two after your pattern has drawn, so you don't have to do anything.
 
 - **Brightness:** no LED goes over 50%. The strip gets half of every number in a color, so 255 becomes 127. The simulator draws the colors brighter than that, so they are easy to see.
 - **Current:** the strip's estimated current never goes over 2 A. A frame that needs more is dimmed as a whole, so its colors stay in proportion.
+- **Flashing:** no LED may flash more than 5 times in one second. Nothing slows a pattern down for you, so [check your season](#check-your-season) to find one that flashes too fast.
+
+One **flash** is two clear changes, such as on and off again, or red to blue and back. Two kinds of change are clear:
+
+- The LED's red, green, blue or brightness turns back by at least 10% of the brightest an LED may be. It went up and now goes down, or the other way.
+- The red, green or blue jumps by at least 25% of that, from one moment to the next.
+
+A slow fade, a rainbow or a slow chase flashes only a few times each second at most, so it isn't a problem. `season_check/flashing.py` has the details.
 
 The simulator shows the estimate, and tells you when the current limit dims your pattern. To use less current, light fewer LEDs, use darker colors, or give `rainbow` a lower `brightness`. The estimate counts about 20 mA for each color at full brightness in an LED, plus about 1 mA for every LED, even a dark one.
 
-Both limits are in `engine/limits.py`. Only a mentor changes them. A pattern that sets those numbers changes nothing. Python can't stop a pattern that is written to change the engine's own code, so someone still has to read each pattern before it goes on the robot.
+All three limits are in `engine/limits.py`. Only a mentor changes them. A pattern that sets those numbers changes nothing. Python can't stop a pattern that is written to change the engine's own code, so someone still has to read each pattern before it goes on the robot.
 
 ### If your pattern has a mistake
 
@@ -99,6 +107,28 @@ These are built in, so you don't write them. Pick one under **Show** in the simu
 | The robot is disconnected, or hasn't sent a mode yet | A slow white pulse. Don't use this look for a mode |
 | The robot sends a mode that isn't in `season/modes.py` | Purple and yellow blocks |
 | Someone runs the section test, to check the strip | Each section in its own color |
+
+## Check your season
+
+One command says if the season is safe to use. Run it before you hand in a change. You need Python 3.10 or newer, and you don't need internet.
+
+| Your computer | Command |
+| --- | --- |
+| Windows | `py check.py` |
+| Mac | `python3 check.py` |
+
+It draws every pattern for both alliances, and for when the alliance isn't known yet. It takes a few seconds, and it lists everything it finds:
+
+- **A problem** has to be fixed. A mode has no pattern, a pattern has no mode, a mode's name is repeated or doesn't work in Java, or a pattern crashes, never ends or flashes too fast.
+- **A warning** is something to know. The current limit dims the pattern, so it looks darker on the robot.
+
+Each one names the file, the line if there is one, and what to do. The same command runs on every pull request, and the log of that check lists every problem.
+
+It draws the first 30 seconds of each pattern, and 5 more seconds from an hour later. It can't find:
+
+- a problem that shows only at another time;
+- fast flashing in a pattern that reads the computer's own clock. Use `time` instead;
+- very dim blinking, because a change under 10% of the brightest an LED may be doesn't count as a flash.
 
 ## Run the tests
 
@@ -138,6 +168,8 @@ In a new terminal, run the `activate` line again first. The same tests run on ev
 | `engine/` | The shared code that turns a mode into LED colors, and the limits |
 | `simulator/` | The web page |
 | `simulate.py` | The command that opens the simulator |
+| `check.py` | The command that checks the season |
+| `season_check/` | How the check works |
 | `tests/` | The tests |
 | `docs/` | Why we made our main choices |
 
