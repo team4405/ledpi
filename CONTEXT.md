@@ -1,0 +1,81 @@
+# LED Pi
+
+The LEDs on Team 4405's robot: what the robot code asks for, what the students draw, and what keeps the LEDs safe. This repo is the starter that each season's repo is made from.
+
+## Language
+
+### What the LEDs show
+
+**Mode**:
+One named thing the robot is doing or needs to tell people, such as `AIMING`. The robot code picks exactly one at a time.
+_Avoid_: State, status, LED command
+
+**Pattern**:
+The student-written drawing for one mode. It decides the color of every section at each moment.
+_Avoid_: Animation, effect, program
+
+**Built-in pattern**:
+A pattern the LED Pi shows without the robot asking, such as "no connection". Students don't write these.
+_Avoid_: Default mode, system mode
+
+**Fallback**:
+The plain alliance color shown in place of a pattern that crashed.
+_Avoid_: Default pattern, error pattern
+
+**Mode list**:
+The one list of every mode in a season. The robot code's copy is made from it.
+_Avoid_: Enum, state table
+
+### The strip
+
+**Section**:
+A named run of LEDs that patterns can draw on, such as the ring or the left side.
+_Avoid_: Segment, zone, range
+
+**Layout**:
+The list of a robot's sections, in wiring order, with each one's length and place on the robot.
+_Avoid_: Strip config, LED map
+
+**Section test**:
+A built-in pattern that shows each section in its own color, to check the layout against the real wiring.
+_Avoid_: Test mode, demo
+
+### Who does what
+
+**LED Pi**:
+The Raspberry Pi that only runs the LEDs. It is separate from the computers that run vision.
+_Avoid_: Coprocessor, the Pi (when a vision computer could be meant)
+
+**Engine**:
+The shared code that turns a mode into LED colors and enforces the limits. Students don't edit it.
+_Avoid_: Framework, library, backend
+
+**Limits**:
+The brightness, current and flashing rules that no pattern can break.
+_Avoid_: Settings, safety mode
+
+**Simulator**:
+The web page that runs the real patterns on a drawing of the strip.
+_Avoid_: Emulator, preview, playground
+
+### Seasons and changes
+
+**Season**:
+One year's modes, layout and patterns, for one robot and one game.
+_Avoid_: Project, config, theme
+
+**Starter**:
+The `ledpi` repo, with a sample season that isn't tied to any game.
+_Avoid_: Base, upstream, parent repo
+
+**Season repo**:
+A new repo made from the starter for one year, such as `ledpi-2027`.
+_Avoid_: Fork, branch
+
+**Deploy**:
+Copying one version of the code from a laptop to the LED Pi and starting it.
+_Avoid_: Upload, flash, push
+
+**Bench test**:
+Running the real LED Pi and strip on a table, with a laptop acting as the robot.
+_Avoid_: Simulation, robot test
