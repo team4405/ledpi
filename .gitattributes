@@ -1,0 +1,4 @@
+* text=auto
+
+# Keep the stored Python runtime exactly as it was released.
+simulator/vendor/** -text linguist-vendored

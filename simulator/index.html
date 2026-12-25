@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>LED simulator</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="simulator.css">
+    <script type="module" src="simulator.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>LED simulator</h1>
+      <p>Change a color in the pattern and watch the strip.</p>
+
+      <div id="message" role="status">
+        <p id="message-text">Starting Python. This can take a few seconds.</p>
+        <pre id="message-details" hidden></pre>
+      </div>
+      <noscript><p>The simulator needs JavaScript. Turn it on and reload the page.</p></noscript>
+
+      <div class="columns">
+        <section aria-labelledby="strip-title">
+          <h2 id="strip-title">Strip</h2>
+          <div id="strip"></div>
+        </section>
+
+        <section aria-labelledby="pattern-title">
+          <h2 id="pattern-title">Pattern</h2>
+          <label id="editor-label" for="editor">Pattern</label>
+          <textarea id="editor" rows="18" wrap="off" spellcheck="false" autocapitalize="off"
+            autocomplete="off" aria-describedby="editor-note" disabled></textarea>
+          <p id="editor-note">Your changes stay on this page. They are lost when you close or reload it.</p>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

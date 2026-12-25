@@ -1,0 +1,3 @@
+# What the tests need. The simulator and the engine need nothing installed.
+playwright==1.66.0
+greenlet==3.5.6
