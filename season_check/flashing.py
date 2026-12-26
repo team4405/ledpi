@@ -6,9 +6,9 @@ of these is true. Both look at the color the strip really shows, inside the limi
 - It turns back: the LED's red, green, blue or brightness goes up and then down again,
   or down and then up, by at least TURN. So on and off, red and blue, and a quick pulse
   all count. A fade or a rainbow turns back too, but only a few times in each trip.
-- It jumps: the red, green or blue is at least JUMP away from what it was a moment ago.
-  So one color after another counts, even if none of them comes back soon. A quick fade
-  that takes a few steps the same way is one jump.
+- It jumps: the red, green or blue moves at least JUMP away without a stop, in one step or
+  in a fade. So one color after another counts, even if none of them comes back soon. A
+  fade that keeps going the same way is one jump, however far it goes.
 
 The five counts (red, green, blue, brightness and jumps) stay apart, and the highest one
 is the answer. So a slow change from red to blue is one change, not two.
@@ -16,6 +16,8 @@ is the answer. So a slow change from red to blue is one change, not two.
 An LED flashes too fast if it starts one flash more than the limit less than a second
 after it started the first. The limit is MAX_FLASHES_PER_SECOND in engine/limits.py.
 """
+
+from math import hypot
 
 from engine.limits import MAX_BRIGHTNESS
 
@@ -25,7 +27,7 @@ BRIGHTEST = 255 * MAX_BRIGHTNESS  # The most that the strip shows for red, green
 # guidelines (WCAG 2.2, "general flash").
 TURN = 0.1 * BRIGHTEST
 
-# Much more than a smooth fade or a rainbow moves between two moments.
+# Enough to see a new color. A smooth rainbow has six of these in each trip.
 JUMP = 0.25 * BRIGHTEST
 
 # A color that stays the same for longer than this, in seconds, has stopped moving. So the
@@ -79,24 +81,29 @@ def _find_turns(times, values):
 def _find_jumps(times, colors):
     """Return each jump to another color, as the moments when it begins and when it is clear.
 
-    A quick fade can take a few steps the same way. They are one jump, however many of
-    them are big enough.
+    A quick fade can take many steps the same way. They are one jump, and it is clear when
+    the steps together are big enough.
     """
     jumps = []
-    way = (0, 0, 0)  # How the color moved in the last step that changed it.
-    began = moved = times[0]  # When it began to move that way, and when it last did.
-    counted = True  # False until this move has a big enough step.
+    start = colors[0]  # The color when it began to move this way.
+    began = moved = times[0]  # When it began to move this way, and when it last moved.
+    counted = True  # False until this move is big enough.
     for place in range(1, len(colors)):
-        if colors[place] == colors[place - 1]:
+        color, last = colors[place], colors[place - 1]
+        if color == last:
             continue
         before, now = times[place - 1], times[place]
-        step = [new - old for new, old in zip(colors[place], colors[place - 1])]
-        same_way = sum(new * old for new, old in zip(step, way)) > 0
+        # Compare with the whole move until now. "The same way" is less than 60 degrees
+        # apart, because one step can hold the end of a fade and the start of the next.
+        so_far = [new - old for new, old in zip(last, start)]
+        step = [new - old for new, old in zip(color, last)]
+        both = sum(new * old for new, old in zip(step, so_far))
+        same_way = both > 0.5 * hypot(*step) * hypot(*so_far)
         if not same_way or before - moved > PAUSE:
-            began = before
+            start, began = last, before
             counted = before == times[0]  # Leave out one that may have begun before that.
-        way, moved = step, now
-        if not counted and max(map(abs, step)) >= JUMP:
+        moved = now
+        if not counted and max(abs(new - old) for new, old in zip(color, start)) >= JUMP:
             jumps.append((began, now))
             counted = True
     return jumps

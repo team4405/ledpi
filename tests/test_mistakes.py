@@ -273,22 +273,46 @@ class MistakeTest(unittest.TestCase):
                 "Python says: KeyError",
             ),
             (
-                "layout.py",
+                "modes.py",
                 "None.leds",
-                "The layout has a mistake on line 1 of layout.py.",
+                "The mode list has a mistake on line 1 of modes.py.",
                 "This is None, so it has no 'leds'.\n",
             ),
             (
-                "layout.py",
+                "modes.py",
                 "import numpy",
-                "The layout has a mistake on line 1 of layout.py.",
+                "The mode list has a mistake on line 1 of modes.py.",
                 "You can use only what Python comes with.",
             ),
             (
-                "layout.py",
+                "modes.py",
                 "time.sleep(1)",
-                "The layout has a mistake on line 1 of layout.py.",
+                "The mode list has a mistake on line 1 of modes.py.",
                 "Python doesn't know the name 'time'. If it is text, put quotes around it.",
+            ),
+            (
+                "layout.py",
+                "LAYOUT = [\n    {'name': 'ring', 'leds': 4 * 4},\n]\n",
+                "The layout has a mistake on line 2 of layout.py.",
+                "Use only plain numbers and text in quotes here.",
+            ),
+            (
+                "layout.py",
+                "LAYOUT = [{'name': ring, 'leds': 2}]",
+                "The layout has a mistake on line 1 of layout.py.",
+                "Use only plain numbers and text in quotes here.",
+            ),
+            (
+                "layout.py",
+                "LAYOUT = [{[]: 2}]",
+                "The layout has a mistake on line 1 of layout.py.",
+                "Use only plain numbers and text in quotes here.",
+            ),
+            (
+                "layout.py",
+                "import os\nLAYOUT = [{'name': 'ring', 'leds': 2}]",
+                "The layout has a mistake on line 1 of layout.py.",
+                "This file can have only the list LAYOUT. Take this line out.",
             ),
             (
                 "modes.py",
@@ -307,6 +331,46 @@ class MistakeTest(unittest.TestCase):
                 self.assertIn(place, str(caught.exception))
                 self.assertIn(words, str(caught.exception))
                 self.assertNotIn("draw", str(caught.exception))
+
+    def test_the_layout_is_read_and_never_run(self):
+        # The LED Pi program reads it as root, and a student lead can approve it.
+        made = self.folder / "made.txt"
+        write_season(self.folder, LAYOUT, {"AUTO": f"{DRAW}    pass\n"})
+        layout = f"LAYOUT = {LAYOUT!r}\n"
+        run = f"open({str(made)!r}, 'w')"
+        for source in [
+            f"{layout}{run}\n",
+            f"LAYOUT = {run} and {LAYOUT!r}\n",
+            f"LAYOUT = [{{'name': 'ring', 'leds': {run} and 2}}]\n",
+            f"{layout}class Layout:\n    {run}\n",
+            f"{layout}LAYOUT[{run}] = 5\n",
+        ]:
+            with self.subTest(source=source):
+                (self.folder / "layout.py").write_text(source, encoding="utf-8")
+
+                with self.assertRaises(Mistake):
+                    load_season(self.folder)
+
+                self.assertFalse(made.exists())
+
+    def test_a_layout_can_have_comments_and_points_below_0(self):
+        write_season(self.folder, LAYOUT, {"AUTO": f"{DRAW}    pass\n"})
+        source = '"""The layout."""\n# Ours\nLAYOUT = [{"name": "a", "leds": 2, "start": (-1, +0.5)}]\n'
+        (self.folder / "layout.py").write_text(source, encoding="utf-8")
+
+        layout = load_season(self.folder).layout
+
+        self.assertEqual(layout, [{"name": "a", "leds": 2, "start": (-1, 0.5)}])
+
+    def test_a_pattern_that_would_never_draw(self):
+        for source, words in [
+            (f"{DRAW}    strip.fill((0, 9, 0))\n    yield\n", "Take yield out of it."),
+            (f"async {DRAW}    strip.fill((0, 9, 0))\n", "Take out the word async."),
+            (f"async {DRAW}    strip.fill((0, 9, 0))\n    yield\n", "Take out the word async."),
+        ]:
+            with self.subTest(source=source):
+                self.assertIn("mistake on line 1 of low_battery.py", self.message(source))
+                self.assertIn(words, self.message(source))
 
 
 if __name__ == "__main__":

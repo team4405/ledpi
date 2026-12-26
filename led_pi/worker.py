@@ -26,12 +26,12 @@ OUT_OF_MEMORY = 3
 MOST_MEMORY = 256 * 1024 * 1024
 
 
-def limit_memory():
+def limit_memory(most=MOST_MEMORY):
     """Make Python raise a MemoryError in time. Only Linux can do this, as on the LED Pi."""
     if sys.platform == "linux":
         import resource
 
-        resource.setrlimit(resource.RLIMIT_DATA, (MOST_MEMORY, MOST_MEMORY))
+        resource.setrlimit(resource.RLIMIT_DATA, (most, most))
 
 
 def draw(engine, request):

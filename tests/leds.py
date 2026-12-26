@@ -13,7 +13,10 @@ from time import monotonic
 
 from tests.seasons import REPO, copy_repo, write_season, write_settings
 
-LAYOUT = [{"name": "ring", "leds": 3}, {"name": "side", "leds": 5}]
+LAYOUT = [
+    {"name": "ring", "leds": 3, "center": (5, 5), "radius": 2},
+    {"name": "side", "leds": 5, "start": (0, 0), "end": (0, 9)},
+]
 DRAW = "def draw(strip, alliance, time):\n"
 ALLIANCE = f"{DRAW}    strip.fill(alliance.color)\n"
 GREEN = f"{DRAW}    strip.fill((0, 255, 0))\n"

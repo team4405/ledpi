@@ -100,7 +100,7 @@ class CheckJavaTest(SeasonCommandTest):
         self.make_java()
 
     def write_modes(self, *modes):
-        write_season(self.season, [{"name": "ring", "leds": 3}], dict.fromkeys(modes, PATTERN))
+        write_season(self.season, [{"name": "ring", "leds": 3, "center": (0, 0), "radius": 1}], dict.fromkeys(modes, PATTERN))
 
     def assert_out_of_date(self):
         code, text = self.run_command("check.py")
@@ -243,13 +243,26 @@ class ExampleTest(SeasonCommandTest):
             low,
             {**low, "seconds": 5},
             *({**low, **situation} for situation in enabled),
-            {**low, "seconds": 30},
-            {"seconds": 31},
+            {**low, "seconds": 18},
+            {**low, "seconds": 21},
+            {"seconds": 22},
         )
 
         self.assertEqual(modes[1], "LOW_BATTERY")
         self.assertNotIn("LOW_BATTERY", modes[2:-2])
         self.assertEqual(modes[-2:], ["LOW_BATTERY", "DISABLED"])
+
+    def test_a_low_voltage_while_driving_does_not_show_when_the_robot_stops(self):
+        # Between auto and teleop, the robot is disabled for a moment.
+        modes = self.modes(
+            {"seconds": 0, "disabled": False, "autonomous": True, "volts": 11.0},
+            {"seconds": 15, "disabled": False, "autonomous": True, "volts": 11.0},
+            {"seconds": 15.1, "volts": 11.5},
+            {"seconds": 16, "volts": 12.4},
+            {"seconds": 17, "disabled": False},
+        )
+
+        self.assertEqual(modes, ["AUTO", "AUTO", "DISABLED", "DISABLED", "TELEOP"])
 
     def test_low_battery_shows_after_the_voltage_has_been_low_for_2_seconds(self):
         modes = self.modes(

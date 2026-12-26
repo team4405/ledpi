@@ -35,7 +35,7 @@ def write_season(folder, layout, patterns):
     """Write a season's files.
 
     layout: the sections, such as [{"name": "ring", "leds": 2}]. Only the
-        simulator needs a place for each one.
+        simulator and check.py need a place for each one.
     patterns: the source code of each mode's pattern, such as {"AUTO": "..."}.
     """
     folder = Path(folder)

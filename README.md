@@ -92,13 +92,13 @@ Three limits keep people and hardware safe. The engine applies the first two aft
 One **flash** is two clear changes, such as on and off again, or red to blue and back. Two kinds of change are clear:
 
 - The LED's red, green, blue or brightness turns back by at least 10% of the brightest an LED may be. It went up and now goes down, or the other way.
-- The red, green or blue jumps by at least 25% of that, from one moment to the next.
+- The red, green or blue moves by at least 25% of that without a stop, at once or in a fade.
 
-A slow fade, a rainbow or a slow chase flashes only a few times each second at most, so it isn't a problem. `season_check/flashing.py` has the details.
+A slow fade, a rainbow or a slow chase flashes only a few times each second at most, so it isn't a problem. A rainbow is too fast if `seconds` is less than 0.6. `season_check/flashing.py` has the details.
 
 The simulator shows the estimate, and tells you when the current limit dims your pattern. To use less current, light fewer LEDs, use darker colors, or give `rainbow` a lower `brightness`. The estimate counts about 20 mA for each color at full brightness in an LED, plus about 1 mA for every LED, even a dark one.
 
-All three limits are in `engine/limits.py`. Only a mentor changes them. A pattern that sets those numbers changes nothing. Python can't stop a pattern that is written to change the engine's own code, so someone still has to read each pattern before it goes on the robot.
+All three limits are in `engine/limits.py`. Only a mentor changes them. A pattern that sets those numbers changes nothing. The LED Pi also checks every frame again, outside the Python that runs the patterns. So even a pattern that is written to change the engine's own code can't break the limits on brightness and current there. Nothing on the LED Pi stops fast flashing, so someone still has to read each pattern before it goes on the robot.
 
 ### If your pattern has a mistake
 
@@ -129,15 +129,16 @@ One command says if the season is safe to use. Run it before you hand in a chang
 
 It draws every pattern for both alliances, and for when the alliance isn't known yet. It takes a few seconds, and it lists everything it finds:
 
-- **A problem** has to be fixed. A mode has no pattern, a pattern has no mode, a mode's name is repeated or doesn't work in Java, [the Java file](#connect-the-robot-code) doesn't match the mode list, a pattern crashes, never ends or flashes too fast, or the settings have a mistake.
+- **A problem** has to be fixed. A mode has no pattern, a pattern has no mode, a mode's name is repeated or doesn't work in Java, [the Java file](#connect-the-robot-code) doesn't match the mode list, a section has no place in the drawing, or the settings have a mistake. Or a pattern crashes, never draws, never ends, flashes too fast, uses too much memory, or needs a file that the simulator doesn't have.
 - **A warning** is something to know. The current limit dims the pattern, so it looks darker on the robot.
 
-Each one names the file, the line if there is one, and what to do. The same command runs on every pull request, and the log of that check lists every problem.
+Each one names the file, the line if there is one, and what to do. The same command runs on every pull request and after every merge, and the log of that check lists every problem.
 
-It draws the first 30 seconds of each pattern, and 5 more seconds from an hour later. It can't find:
+It draws the first 30 seconds of each pattern, then ten short looks in the next half hour, and 5 more seconds from an hour later. It can't find:
 
 - a problem that shows only at another time;
 - fast flashing in a pattern that reads the computer's own clock. Use `time` instead;
+- memory that a pattern takes little by little, unless the check runs on Linux. The check of a pull request does;
 - very dim blinking, because a change under 10% of the brightest an LED may be doesn't count as a flash.
 
 ## Try the LEDs on a laptop
@@ -275,7 +276,7 @@ Make your changes in the robot code's copy of `Leds.java`, and set `LOW_BATTERY_
 
 | Order | Mode | When |
 | --- | --- | --- |
-| 1 | `LOW_BATTERY` | The robot is disabled, and its voltage has been low for 2 seconds |
+| 1 | `LOW_BATTERY` | The robot has been disabled, with a low voltage, for 2 seconds |
 | 2 | `DISABLED` | The robot is disabled |
 | 3 | `READY` | `isReady` is true |
 | 4 | `AIMING` | `isAiming` is true |
@@ -335,7 +336,7 @@ Then run every test with one command:
 python -m unittest
 ```
 
-In a new terminal, run the `activate` line again first. The same tests run on every pull request.
+In a new terminal, run the `activate` line again first. The same tests run on every pull request and after every merge.
 
 ## Find your way around
 

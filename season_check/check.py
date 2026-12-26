@@ -12,7 +12,7 @@ from engine.limits import MAX_AMPS, MAX_FLASHES_PER_SECOND
 from season_check.java_file import check_java_file
 from season_check.names import check_names, check_patterns
 from season_check.problem import Problem
-from season_check.runner import Stopped, Stuck, run
+from season_check.runner import OutOfMemory, Stopped, Stuck, run
 
 ALLIANCES = {"red": "is red", "blue": "is blue", None: "isn't known yet"}
 
@@ -76,7 +76,7 @@ def _find_problems(folder, pool):
     )
     if modes:
         problems += check_patterns(folder, modes, files)
-    if layout_problem:
+    if not layout:
         return problems
 
     # Draw every file, even one without a mode. So a mistake in the mode list can't hide
@@ -122,7 +122,7 @@ def _read_list(folder, task, file, owner):
         line, text = _explain_stop(stopped, folder / file, owner)
     if not text:
         return items, None
-    if task == "layout":
+    if task == "layout" and not items:
         text += "\nThe patterns weren't drawn, because they need the layout."
     return items, Problem(f"{folder.name}/{file}", line, text)
 
@@ -209,6 +209,13 @@ def _explain_stop(stopped, path, owner):
             "or a line that waits, such as sleep."
         )
         return stopped.find_line(path), text
+    if isinstance(stopped, OutOfMemory):
+        text = (
+            f"{owner} used too much memory.\n"
+            "Look for a list that keeps growing, or for a very big one. "
+            "The LED Pi would show the fallback in its place."
+        )
+        return None, text
     return None, f"{owner} made Python stop.\nLook for a line that does this, such as os._exit."
 
 

@@ -37,6 +37,10 @@ class Stuck(Stopped):
         return int(found[1]) if found else None
 
 
+class OutOfMemory(Stopped):
+    """The task used too much memory."""
+
+
 def run(task, **request):
     """Return the task's answer. The task is a function in season_check/worker.py."""
     # The task also works in this folder, so a file it writes can't change another task.
@@ -63,6 +67,8 @@ def run(task, **request):
             answer = json.loads(answer.read_text())
             if "bug" in answer:
                 raise RuntimeError(f"The check itself has a mistake.\n{answer['bug']}")
+            if "out_of_memory" in answer:
+                raise OutOfMemory()
             return answer
         stuck = folder / "stuck.txt"
         if stuck.exists() and (where := stuck.read_text(errors="replace")):

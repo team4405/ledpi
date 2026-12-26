@@ -1,12 +1,22 @@
 """Reads a season: the mode list, the layout and one pattern for each mode."""
 
+import ast
 from dataclasses import dataclass
-from inspect import isfunction, signature
+from inspect import (
+    isasyncgenfunction,
+    iscoroutinefunction,
+    isfunction,
+    isgeneratorfunction,
+    signature,
+)
 from pathlib import Path
 
 from engine.dimming import MOST_LEDS
 from engine.explain import explain
 from engine.mistakes import Mistake
+
+# What a file that never runs may be made of: lists, numbers and text.
+PLAIN = (ast.List, ast.Tuple, ast.Dict, ast.Constant, ast.UnaryOp, ast.unaryop, ast.expr_context)
 
 
 @dataclass(frozen=True)
@@ -63,14 +73,20 @@ def read_modes(folder):
     The names are None if the file can't be read. The Mistake is None if all is well.
     """
     path = Path(folder) / "modes.py"
-    modes, mistake = _read_list(path, "MODES", "The mode list", _find_mode_mistakes)
+    modes, mistake = _read_list(path, "MODES", "The mode list", _find_mode_mistakes, run_file)
     return modes and [mode for mode in modes if isinstance(mode, str)], mistake
 
 
 def read_layout(folder):
-    """Return the layout and the Mistake, like read_modes. The layout is None after a mistake."""
+    """Return the layout and the Mistake, like read_modes. The layout is None after a mistake.
+
+    This never runs the file. The LED Pi program is still root when it reads it, and
+    someone who may approve a layout may not be someone who can change what root does.
+    """
     path = Path(folder) / "layout.py"
-    layout, mistake = _read_list(path, "LAYOUT", "The layout", _find_layout_mistakes)
+    layout, mistake = _read_list(
+        path, "LAYOUT", "The layout", _find_layout_mistakes, _read_plain_file
+    )
     return None if mistake else layout, mistake
 
 
@@ -80,11 +96,14 @@ def _raise_or_return(items, mistake):
     return items
 
 
-def _read_list(path, name, owner, find_mistakes):
-    """Return one list from a file, and a Mistake that explains everything wrong with it."""
+def _read_list(path, name, owner, find_mistakes, read):
+    """Return one list from a file, and a Mistake that explains everything wrong with it.
+
+    read: gets the file's path, and returns the names in it with their values.
+    """
     items = None
     try:
-        found = run_file(path).get(name)
+        found = read(path).get(name)
         if not isinstance(found, list):
             raise Mistake(f"This file needs a list named {name}.")
         items = found
@@ -138,20 +157,58 @@ def load_pattern(folder, mode):
 
 def _find_draw(path):
     draw = run_file(path).get("draw")
+    line = draw.__code__.co_firstlineno if isfunction(draw) else None
     try:
         signature(draw).bind("strip", "alliance", "time")
     except (TypeError, ValueError):
         raise Mistake(
             "A pattern needs a function that starts like this: def draw(strip, alliance, time):",
-            line=draw.__code__.co_firstlineno if isfunction(draw) else None,
+            line,
         ) from None
+    # Python would only get these ready, and never run the lines in them.
+    if iscoroutinefunction(draw) or isasyncgenfunction(draw):
+        raise Mistake("This function would never draw. Take out the word async.", line)
+    if isgeneratorfunction(draw):
+        raise Mistake("This function would never draw. Take yield out of it.", line)
     return draw
 
 
 def run_file(path):
     """Run one Python file and return the names it defines."""
     names = {"__name__": path.stem}
+    exec(compile(_read_text(path), str(path), "exec"), names)
+    return names
+
+
+def _read_plain_file(path):
+    """Return the names in a Python file that has only plain values, without running it."""
+    names, others = {}, []
+    for part in ast.parse(_read_text(path), str(path)).body:
+        match part:
+            case ast.Assign(targets=[ast.Name(id=name)], value=value):
+                names[name] = _read_plain(value)
+            case ast.Expr(value=ast.Constant()):
+                pass  # The text at the top that says what the file is for.
+            case _:
+                others.append(part.lineno)
+    if names and others:
+        only = " and ".join(names)
+        raise Mistake(f"This file can have only the list {only}. Take this line out.", others[0])
+    return names
+
+
+def _read_plain(value):
+    """Return the value that this code stands for. It can't be anything that has to run."""
+    line = next((part.lineno for part in ast.walk(value) if not isinstance(part, PLAIN)), None)
+    if line is None:
+        try:
+            return ast.literal_eval(value)
+        except (TypeError, ValueError):  # Such as a list as a name, or a minus before text.
+            line = value.lineno
+    raise Mistake("Use only plain numbers and text in quotes here. No code runs in this file.", line)
+
+
+def _read_text(path):
     # "utf-8-sig" also reads a file that starts with an invisible mark, as some Windows
     # editors save it.
-    exec(compile(path.read_text(encoding="utf-8-sig"), str(path), "exec"), names)
-    return names
+    return path.read_text(encoding="utf-8-sig")

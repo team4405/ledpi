@@ -11,7 +11,9 @@ import unittest
 from tests.season_commands import ON_A_LAPTOP, REPO, SeasonCommandTest
 from tests.seasons import write_season
 
-LAYOUT = [{"name": "ring", "leds": 3}, {"name": "side", "leds": 5}]
+RING = {"name": "ring", "leds": 3, "center": (5, 5), "radius": 2}
+SIDE = {"name": "side", "leds": 5, "start": (0, 0), "end": (0, 9)}
+LAYOUT = [RING, SIDE]
 DRAW = "def draw(strip, alliance, time):\n"
 GOOD = f"{DRAW}    strip.fill(alliance.color)\n"
 
@@ -175,7 +177,7 @@ MODES = [
                 ["The section 'ring' needs \"leds\"", "Section 2 needs a name in quotes."],
             ),
             ("LAYOUT = []", ["The layout is empty. Add at least one section."]),
-            ("while True: pass", ["The layout took too long."]),
+            ("while True: pass", ["This file needs a list named LAYOUT."]),
         ]:
             with self.subTest(layout=layout):
                 code, text = self.check({"AUTO": GOOD}, layout=layout, modes="MODES = ['AUTO'] * 2")
@@ -185,6 +187,90 @@ MODES = [
                     self.assertIn(words, self.problem_at("layout.py", text))
                 self.assertIn("'AUTO' is in the list more than once.", text)
 
+    def test_every_section_needs_a_place_in_the_drawing(self):
+        # Without one, the simulator can't start.
+        ring = {"name": "ring", "leds": 2}
+        for place in [
+            {},
+            {"start": (0, 0)},
+            {"start": (0, 0), "end": 5},
+            {"start": (0, 0), "end": ("a", 0)},
+            {"start": (0, 0), "end": (1, 2, 3)},
+            {"start": (0, 0), "end": (True, 0)},
+            {"center": (0, 0)},
+            {"center": (0, 0), "radius": 0},
+            {"center": (0, 0), "radius": "5"},
+            {"center": 5, "radius": 5},
+        ]:
+            with self.subTest(place=place):
+                code, text = self.check(
+                    {"AUTO": f"{DRAW}    oops\n"}, layout=f"LAYOUT = {[{**ring, **place}, SIDE]}"
+                )
+
+                self.assertEqual(code, 1, text)
+                words = self.problem_at("layout.py", text)
+                self.assertIn("The section 'ring' needs a place in the drawing", words)
+                self.assertNotIn("'side'", words)
+                # Drawing a pattern needs no places, so this hides nothing.
+                self.assertIn("The AUTO pattern has a mistake", text)
+
+    def test_a_pattern_can_use_only_what_the_simulator_has(self):
+        (self.season / "colors.py").write_text("GOLD = (255, 180, 0)\n", encoding="utf-8")
+        draw = f"\n{DRAW}    strip.fill((9, 9, 9))\n"
+        code, text = self.check(
+            {
+                "EXTRA": f"from season.colors import GOLD{draw}",
+                "LATE_EXTRA": f"{DRAW}    from season import colors\n",
+                "LED_PI": f"import led_pi.settings{draw}",
+                "CHECK": f"from season_check import flashing{draw}",
+                "OTHER": f"from season.patterns.good import draw{draw}",
+                "MODES_TOO": f"import season.modes, engine.limits, random, colorsys{draw}",
+                "GOOD": GOOD,
+            }
+        )
+
+        self.assertEqual(code, 1, text)
+        for file, name in [
+            ("extra.py, line 1", "season.colors"),
+            ("late_extra.py, line 2", "colors"),
+            ("led_pi.py, line 1", "led_pi"),
+            ("check.py, line 1", "season_check"),
+        ]:
+            with self.subTest(file=file):
+                self.assertIn(name, self.problem_at(f"patterns/{file}", text))
+        self.assertIn(
+            "Python can't find 'season.colors'. You can use only what Python comes with.", text
+        )
+        self.assertIn("It has 4 problems.", text)
+
+    def test_a_pattern_that_uses_too_much_memory(self):
+        code, text = self.check(
+            {
+                "ONCE": f"BIG = bytearray(300_000_000)\n{GOOD}",
+                "A_LOT": f"BIG = bytearray(100_000_000)\n{GOOD}",
+            }
+        )
+
+        self.assertEqual(code, 1, text)
+        words = self.problem_at("patterns/once.py", text)
+        self.assertIn("The ONCE pattern used too much memory.", words)
+        self.assertIn("It has 1 problem.", text)
+
+    @unittest.skipUnless(sys.platform == "linux", "Only Linux can limit the memory.")
+    def test_a_pattern_that_keeps_taking_memory(self):
+        code, text = self.check(
+            {
+                "BIG_PARTS": f"kept = []\n{DRAW}    kept.append(bytearray(500_000))\n",
+                "SMALL_PARTS": f"kept = []\n{DRAW}    kept.append([[n] for n in range(9000)])\n",
+            }
+        )
+
+        self.assertEqual(code, 1, text)
+        for mode in ["BIG_PARTS", "SMALL_PARTS"]:
+            with self.subTest(mode=mode):
+                words = self.problem_at(f"patterns/{mode.lower()}.py", text)
+                self.assertIn(f"The {mode} pattern used too much memory.", words)
+
     def test_a_pattern_that_flashes_too_fast(self):
         white = "strip.fill((255, 255, 255))"
         on_off = "strip['side'].fill((90, 90, 90) if {} else (0, 0, 0))"
@@ -193,6 +279,13 @@ MODES = [
         soft = (
             "part = time * {0} % 1; edge = 0.03 * {0}; "
             "strip['side'].fill([250 * max(0, min(1, part / edge, 1 - (part - 0.5) / edge))] * 3)"
+        )
+        # One color after another. Every change is a fade, and the next one begins at once.
+        soft_colors = (
+            "colors = [(250, 0, 0), (250, 250, 0), (0, 250, 0), (0, 0, 250)]; "
+            "place, part = divmod(time * {}, 1); "
+            "old, new = colors[int(place) % 4], colors[int(place + 1) % 4]; "
+            "strip.fill([a + (b - a) * part for a, b in zip(old, new)])"
         )
         too_fast = {
             "ON_OFF": on_off.format("time * 6 % 1 < 0.5"),
@@ -219,7 +312,10 @@ MODES = [
                 "strip.fill([120 * wave if int(turns) % 3 == part else 0 for part in range(3)])"
             ),
             "SOFT_EDGES": soft.format(5.3),
+            "SOFT_COLORS": soft_colors.format(12),
             "LATE": "strip.fill((0, 0, 0)); time > 28 and int(time * 12) % 2 and " + white,
+            "SOMETIMES": on_off.format("time % 45 > 35 and time * 10 % 1 < 0.5"),
+            "AFTER_A_MATCH": on_off.format("time > 180 and time * 10 % 1 < 0.5"),
             "ONLY_BLUE": on_off.format("time * 6 % 1 < 0.5 and alliance.name == 'blue'"),
         }
         slow_enough = {
@@ -235,6 +331,7 @@ MODES = [
             "THREE_SOFT_EDGES": soft.format(3),
             "FOUR_SOFT_EDGES": soft.format(4),
             "FIVE_SOFT_EDGES": soft.format(5),
+            "FIVE_SOFT_COLORS": soft_colors.format(10),
             "SLOW_RAINBOW": "strip.rainbow(time, seconds=20)",
             "DARK_RAINBOW": "strip.rainbow(time, seconds=10, brightness=0.5)",
             "SLOW_PULSE": "strip.pulse((255, 90, 0), time, seconds=8)",
@@ -264,7 +361,7 @@ MODES = [
         self.assertIn("at least 6 times", self.problem_at("patterns/on_off.py", text))
 
     def test_a_dimmed_pattern_is_a_warning(self):
-        layout = "LAYOUT = [{'name': 'ring', 'leds': 26}, {'name': 'side', 'leds': 100}]"
+        layout = f"LAYOUT = {[{**RING, 'leds': 26}, {**SIDE, 'leds': 100}]}"
         code, text = self.check(
             {
                 "AUTO": GOOD,
@@ -293,7 +390,7 @@ MODES = [
                 "    if int(time * 12) % 2:\n"
                 "        strip['side'].fill((0, 0, 0))\n"
             },
-            layout="LAYOUT = [{'name': 'ring', 'leds': 20}, {'name': 'side', 'leds': 100}]",
+            layout=f"LAYOUT = {[{**RING, 'leds': 20}, {**SIDE, 'leds': 100}]}",
         )
 
         self.assertEqual(code, 1, text)

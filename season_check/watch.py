@@ -12,7 +12,7 @@ from traceback import walk_stack
 LONGEST_SECOND = 3
 
 # The same for everything it draws. A pattern that needs more is too slow for the LED Pi.
-LONGEST = 60
+LONGEST = 90
 
 
 class Watch:
