@@ -275,7 +275,7 @@ Make your changes in the robot code's copy of `Leds.java`, and set `LOW_BATTERY_
 
 | Order | Mode | When |
 | --- | --- | --- |
-| 1 | `LOW_BATTERY` | The robot is disabled, and its voltage has been low for 2 seconds |
+| 1 | `LOW_BATTERY` | The robot has been disabled, with a low voltage, for 2 seconds |
 | 2 | `DISABLED` | The robot is disabled |
 | 3 | `READY` | `isReady` is true |
 | 4 | `AIMING` | `isAiming` is true |

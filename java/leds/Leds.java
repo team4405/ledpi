@@ -18,7 +18,8 @@ public class Leds {
   private static final double LOW_BATTERY_VOLTS = 12.0;
 
   // The voltage goes up and down a little all the time. This says that it is low only after it has
-  // been low for 2 seconds, so the LEDs don't flash between two modes.
+  // been low for 2 seconds while the robot was disabled. So the LEDs don't flash between two modes,
+  // and a voltage that was low from driving doesn't show between auto and teleop.
   private final Debouncer lowForLong = new Debouncer(2);
 
   // The same names are in led_pi/topics.py in the LED Pi's repo.
@@ -40,10 +41,11 @@ public class Leds {
   private LedMode pickMode(boolean isAiming, boolean isReady) {
     boolean isDisabled = RobotState.isDisabled();
     boolean isBatteryLow =
-        lowForLong.calculate(RobotController.getBatteryVoltage() < LOW_BATTERY_VOLTS);
+        lowForLong.calculate(
+            isDisabled && RobotController.getBatteryVoltage() < LOW_BATTERY_VOLTS);
 
     // Only while the robot is disabled, so it never distracts the drivers in a match.
-    if (isDisabled && isBatteryLow) {
+    if (isBatteryLow) {
       return LedMode.LOW_BATTERY;
     }
     if (isDisabled) {
