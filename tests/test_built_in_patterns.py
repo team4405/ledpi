@@ -39,7 +39,9 @@ class NoConnectionTest(unittest.TestCase):
         self.assertIn(len(peaks), [2, 3])  # One every four seconds.
 
     def test_it_shows_before_the_first_mode_arrives(self):
-        self.assertEqual(self.frames(None), self.frames("READY", connected=False))
+        # Not assertEqual. It would take minutes to describe how so many colors differ.
+        same = self.frames(None) == self.frames("READY", connected=False)
+        self.assertTrue(same, "Something else shows before the first mode arrives.")
 
     def test_it_looks_different_from_every_mode(self):
         for mode in self.engine.season.modes:
