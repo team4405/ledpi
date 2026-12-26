@@ -194,6 +194,13 @@ MODES = [
             "part = time * {0} % 1; edge = 0.03 * {0}; "
             "strip['side'].fill([250 * max(0, min(1, part / edge, 1 - (part - 0.5) / edge))] * 3)"
         )
+        # One color after another. Every change is a fade, and the next one begins at once.
+        soft_colors = (
+            "colors = [(250, 0, 0), (250, 250, 0), (0, 250, 0), (0, 0, 250)]; "
+            "place, part = divmod(time * {}, 1); "
+            "old, new = colors[int(place) % 4], colors[int(place + 1) % 4]; "
+            "strip.fill([a + (b - a) * part for a, b in zip(old, new)])"
+        )
         too_fast = {
             "ON_OFF": on_off.format("time * 6 % 1 < 0.5"),
             "A_BIT_TOO_FAST": on_off.format("time * 5.2 % 1 < 0.5"),
@@ -219,6 +226,7 @@ MODES = [
                 "strip.fill([120 * wave if int(turns) % 3 == part else 0 for part in range(3)])"
             ),
             "SOFT_EDGES": soft.format(5.3),
+            "SOFT_COLORS": soft_colors.format(12),
             "LATE": "strip.fill((0, 0, 0)); time > 28 and int(time * 12) % 2 and " + white,
             "ONLY_BLUE": on_off.format("time * 6 % 1 < 0.5 and alliance.name == 'blue'"),
         }
@@ -235,6 +243,7 @@ MODES = [
             "THREE_SOFT_EDGES": soft.format(3),
             "FOUR_SOFT_EDGES": soft.format(4),
             "FIVE_SOFT_EDGES": soft.format(5),
+            "FIVE_SOFT_COLORS": soft_colors.format(10),
             "SLOW_RAINBOW": "strip.rainbow(time, seconds=20)",
             "DARK_RAINBOW": "strip.rainbow(time, seconds=10, brightness=0.5)",
             "SLOW_PULSE": "strip.pulse((255, 90, 0), time, seconds=8)",

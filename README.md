@@ -92,9 +92,9 @@ Three limits keep people and hardware safe. The engine applies the first two aft
 One **flash** is two clear changes, such as on and off again, or red to blue and back. Two kinds of change are clear:
 
 - The LED's red, green, blue or brightness turns back by at least 10% of the brightest an LED may be. It went up and now goes down, or the other way.
-- The red, green or blue jumps by at least 25% of that, from one moment to the next.
+- The red, green or blue moves by at least 25% of that without a stop, at once or in a fade.
 
-A slow fade, a rainbow or a slow chase flashes only a few times each second at most, so it isn't a problem. `season_check/flashing.py` has the details.
+A slow fade, a rainbow or a slow chase flashes only a few times each second at most, so it isn't a problem. A rainbow is too fast if `seconds` is less than 0.6. `season_check/flashing.py` has the details.
 
 The simulator shows the estimate, and tells you when the current limit dims your pattern. To use less current, light fewer LEDs, use darker colors, or give `rainbow` a lower `brightness`. The estimate counts about 20 mA for each color at full brightness in an LED, plus about 1 mA for every LED, even a dark one.
 
