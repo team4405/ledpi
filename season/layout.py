@@ -12,6 +12,8 @@ the drawing is scaled to fit.
 - A line has a "start" and an "end". Its first LED is at the start.
 - A ring has a "center" and a "radius". Its first LED is at the top, and the
   others follow clockwise.
+
+Use only plain numbers and text here. This file is read, but no code in it runs.
 """
 
 LAYOUT = [
