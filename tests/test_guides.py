@@ -142,7 +142,8 @@ class AddAModeTest(SeasonCommandTest):
 
     def setUp(self):
         super().setUp()
-        layout = [{"name": name, "leds": 9} for name in ["ring", "left", "right"]]
+        place = {"start": (0, 0), "end": (9, 0)}
+        layout = [{"name": name, "leds": 9, **place} for name in ["ring", "left", "right"]]
         pattern = "def draw(strip, alliance, time):\n    strip.fill(alliance.color)\n"
         write_season(self.season, layout, {"AUTO": pattern})
         (self.season / "modes.py").write_text('MODES = [\n    "AUTO",\n]\n', encoding="utf-8")

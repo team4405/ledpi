@@ -129,15 +129,16 @@ One command says if the season is safe to use. Run it before you hand in a chang
 
 It draws every pattern for both alliances, and for when the alliance isn't known yet. It takes a few seconds, and it lists everything it finds:
 
-- **A problem** has to be fixed. A mode has no pattern, a pattern has no mode, a mode's name is repeated or doesn't work in Java, [the Java file](#connect-the-robot-code) doesn't match the mode list, a pattern crashes, never ends or flashes too fast, or the settings have a mistake.
+- **A problem** has to be fixed. A mode has no pattern, a pattern has no mode, a mode's name is repeated or doesn't work in Java, [the Java file](#connect-the-robot-code) doesn't match the mode list, a section has no place in the drawing, or the settings have a mistake. Or a pattern crashes, never draws, never ends, flashes too fast, uses too much memory, or needs a file that the simulator doesn't have.
 - **A warning** is something to know. The current limit dims the pattern, so it looks darker on the robot.
 
-Each one names the file, the line if there is one, and what to do. The same command runs on every pull request, and the log of that check lists every problem.
+Each one names the file, the line if there is one, and what to do. The same command runs on every pull request and after every merge, and the log of that check lists every problem.
 
-It draws the first 30 seconds of each pattern, and 5 more seconds from an hour later. It can't find:
+It draws the first 30 seconds of each pattern, then ten short looks in the next half hour, and 5 more seconds from an hour later. It can't find:
 
 - a problem that shows only at another time;
 - fast flashing in a pattern that reads the computer's own clock. Use `time` instead;
+- memory that a pattern takes little by little, unless the check runs on Linux. The check of a pull request does;
 - very dim blinking, because a change under 10% of the brightest an LED may be doesn't count as a flash.
 
 ## Try the LEDs on a laptop
@@ -335,7 +336,7 @@ Then run every test with one command:
 python -m unittest
 ```
 
-In a new terminal, run the `activate` line again first. The same tests run on every pull request.
+In a new terminal, run the `activate` line again first. The same tests run on every pull request and after every merge.
 
 ## Find your way around
 
