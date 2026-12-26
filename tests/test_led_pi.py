@@ -436,6 +436,50 @@ class PatternProcessTest(BrokenPatternBase):
 
         self.leds.wait_for("a moving green", two_greens)
 
+    def test_a_pattern_that_gets_past_the_engine_still_cannot_break_the_limits(self):
+        for name, colors in [
+            ("too bright", "[(255, 255, 255)] * 8"),
+            ("one is too bright", "[(0, 0, 0)] * 7 + [(0, 128, 0)]"),
+            ("no LEDs", "[]"),
+            ("too many LEDs", "[(0, 0, 9)] * 9"),
+            ("no colors", "None"),
+            ("no numbers", "[('a', 0, 0)] * 8"),
+            ("below 0", "[(0, 0, -1)] * 8"),
+            ("two numbers", "[(0, 0)] * 8"),
+        ]:
+            with self.subTest(colors=name):
+                pattern = "import engine.engine\n"
+                pattern += f"engine.engine.dim = lambda colors: ({colors}, 0)\n"
+                pattern += "engine.engine.estimate_amps = lambda colors: 0\n"
+                self.start(AIMING=f"{pattern}{DRAW}    pass\n")
+
+                self.robot.type("AIMING")
+                self.leds.wait_for_text("The AIMING pattern sent colors that the strip can't show.")
+                self.leds.wait_for_color(*RED)
+                self.switch_to("READY", 0, 127, 0)
+                brightest = max(part for frame in self.leds.frames() for color in frame for part in color)
+                self.assertLessEqual(brightest, 127)
+                self.leds.stop()
+                self.robot.kill()
+
+    def test_a_pattern_that_answers_for_the_engine_does_not_stop_the_leds(self):
+        for answer in [b"5", b"{}", b"not JSON", b'{"colors": [], "error": 5}', b"\xff"]:
+            with self.subTest(answer=answer):
+                pattern = "import sys\n"
+                pattern += f"{DRAW}    frame = sys._getframe()\n"
+                pattern += "    while 'answers' not in frame.f_locals:\n        frame = frame.f_back\n"
+                pattern += "    file = frame.f_locals['answers']\n"
+                pattern += f"    file.buffer.write({answer!r} + b'\\n')\n"
+                pattern += "    file.flush()\n"
+                self.start(AIMING=pattern)
+
+                self.robot.type("AIMING")
+                self.leds.wait_for_text("The AIMING pattern sent colors that the strip can't show.")
+                self.switch_to("READY", 0, 127, 0)
+                self.assertEqual(self.leds.count("Traceback"), 0)
+                self.leds.stop()
+                self.robot.kill()
+
     def test_a_pattern_without_memory_is_recorded_and_the_other_modes_still_work(self):
         self.start(AIMING=f"{DRAW}    raise MemoryError\n")
 

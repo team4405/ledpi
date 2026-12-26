@@ -12,6 +12,7 @@ from time import monotonic
 from typing import NamedTuple
 
 from engine import Engine
+from engine.dimming import is_inside_limits
 from led_pi.worker import OUT_OF_MEMORY
 
 REPO = Path(__file__).resolve().parents[1]
@@ -59,6 +60,7 @@ class Worker:
     """A Python of its own that draws the patterns. See led_pi/worker.py."""
 
     ENDED = object()  # Its last answer.
+    NOT_YET = object()
 
     def __init__(self, folder, season, give_up):
         """Start it. This raises an OSError if the system can't, such as without memory."""
@@ -77,6 +79,7 @@ class Worker:
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             encoding="utf-8",
+            errors="replace",  # A pattern can write anything here, if it tries.
             **own_group,  # So Ctrl+C reaches only the LED Pi program, which stops this one.
         )
         self._reader = threading.Thread(target=self._read, daemon=True)
@@ -92,7 +95,11 @@ class Worker:
 
     def _read(self):
         for line in self._process.stdout:
-            self._answers.put(json.loads(line))
+            try:
+                answer = json.loads(line)
+            except (ValueError, RecursionError):
+                answer = None
+            self._answers.put(answer)
         self._answers.put(self.ENDED)
 
     def send(self, **request):
@@ -103,11 +110,15 @@ class Worker:
             pass  # It has ended, and get_answer says so.
 
     def get_answer(self, seconds):
-        """Return the next answer, or None if there isn't one in this time."""
+        """Return the next answer, or NOT_YET if there isn't one in this time.
+
+        The answer can be anything. A pattern shares its Python with the engine, so a
+        pattern that tries can answer in its place.
+        """
         try:
             return self._answers.get(timeout=max(0, seconds))
         except Empty:
-            return None
+            return self.NOT_YET
 
     def stop(self):
         """Stop it, and everything that a pattern started. Return its exit code.
@@ -147,6 +158,7 @@ class Drawer:
     def __init__(self, folder, season, log):
         self._folder = folder
         self._season = season
+        self._leds = sum(part["leds"] for part in season.layout)
         self._log = log
         self._stand_in = Engine(season)
         self._wanted = None  # The newest Request, and when it changed.
@@ -169,7 +181,7 @@ class Drawer:
         while self._worker:
             self._ask(time)
             answer = self._worker.get_answer(end - monotonic())
-            if answer is None:
+            if answer is Worker.NOT_YET:
                 self._check_time()
                 break
             if self._take(answer):
@@ -218,6 +230,12 @@ class Drawer:
         if not self._ready:
             self._ready = True
             return False
+        if not self._is_frame(answer):
+            self._replace_worker(
+                "sent colors that the strip can't show.\n"
+                "Look for a line that changes the engine. Use only the helpers to draw."
+            )
+            return True
         if answer["error"]:
             self._log.record(answer["error"])
         self._shown, self._colors = self._asked, answer["colors"]
@@ -225,6 +243,15 @@ class Drawer:
         self._asked = None
         self._check_if_slow(monotonic() - self._asked_at)
         return self._shown == self._wanted
+
+    def _is_frame(self, answer):
+        """True if we asked for this answer, and the strip may show it."""
+        return (
+            self._asked is not None
+            and isinstance(answer, dict)
+            and isinstance(answer.get("error"), str | None)
+            and is_inside_limits(answer.get("colors"), self._leds)
+        )
 
     def _check_if_slow(self, seconds):
         self._slow_frames = self._slow_frames + 1 if seconds > SLOW else 0

@@ -98,7 +98,7 @@ A slow fade, a rainbow or a slow chase flashes only a few times each second at m
 
 The simulator shows the estimate, and tells you when the current limit dims your pattern. To use less current, light fewer LEDs, use darker colors, or give `rainbow` a lower `brightness`. The estimate counts about 20 mA for each color at full brightness in an LED, plus about 1 mA for every LED, even a dark one.
 
-All three limits are in `engine/limits.py`. Only a mentor changes them. A pattern that sets those numbers changes nothing. Python can't stop a pattern that is written to change the engine's own code, so someone still has to read each pattern before it goes on the robot.
+All three limits are in `engine/limits.py`. Only a mentor changes them. A pattern that sets those numbers changes nothing. The LED Pi also checks every frame again, outside the Python that runs the patterns. So even a pattern that is written to change the engine's own code can't break the limits on brightness and current there. Nothing on the LED Pi stops fast flashing, so someone still has to read each pattern before it goes on the robot.
 
 ### If your pattern has a mistake
 
