@@ -15,6 +15,8 @@ from time import monotonic, sleep
 from unittest import mock
 
 from led_pi.board import explain_unknown_board
+from led_pi.program import Connection
+from led_pi.robot import Message
 from led_pi.root import stop_being_root
 from tests.leds import ALLIANCE, DRAW, GREEN, LAYOUT, REPO, SECONDS, Command, LedPiTest, Leds
 
@@ -123,6 +125,83 @@ class RobotTest(LedPiTest):
         leds.wait_for_text("The robot has the same mode list.")
         self.assertEqual(leds.count("Warning"), 1)
 
+    def test_a_robot_with_an_old_mode_list_gets_a_warning_each_time_it_connects(self):
+        self.write_patterns(READY=GREEN)
+        leds = self.start_leds()
+
+        for connections in [1, 2]:
+            robot = self.start_plain_robot()
+            robot.type("version 0123abcd")
+            robot.type("mode READY")
+            leds.wait_for(
+                f"warning {connections}",
+                lambda lines: leds.count("Warning: the robot has another mode list.") == connections,
+            )
+            leds.wait_for_color(0, 127, 0)
+            robot.kill()
+            leds.wait_for_no_connection()
+
+    def test_a_robot_that_sends_no_version_gets_a_warning_and_the_mode_still_shows(self):
+        self.write_patterns(READY=GREEN)
+        leds, robot = self.start_leds(), self.start_plain_robot()
+
+        robot.type("mode READY")
+
+        leds.wait_for_text("Warning: the robot sends a mode, but not the version of its mode list.")
+        leds.wait_for_text("/LEDs/modeListVersion")
+        leds.wait_for_color(0, 127, 0)
+
+    def start_plain_robot(self):
+        return Command(self, REPO / "tests" / "plain_robot.py", self.port)
+
+
+class MissingVersionTest(unittest.TestCase):
+    """What the log says about each moment. Here a test sets the time, so it never has to wait."""
+
+    OURS = "0123abcd"
+    GONE = Message(connected=False)
+    NOTHING = Message(connected=True)
+    MODE = Message(connected=True, mode="READY")
+    BOTH = Message(connected=True, mode="READY", mode_list_version=OURS)
+
+    def setUp(self):
+        self.said = []
+        self.connection = Connection(mock.Mock(say=self.said.append), self.OURS)
+
+    def warnings_after(self, *moments):
+        """Go through these moments, each one a time in seconds and a message."""
+        for time, message in moments:
+            self.connection.update(message, time)
+        return sum("not the version" in text for text in self.said)
+
+    def test_it_warns_once_after_a_few_seconds(self):
+        self.assertEqual(self.warnings_after((100, self.NOTHING), (200, self.MODE), (202, self.MODE)), 0)
+        self.assertEqual(self.warnings_after((210, self.MODE)), 1)
+        self.assertEqual(self.warnings_after((211, self.MODE), (9999, self.MODE)), 1)
+
+    def test_it_warns_again_after_a_new_connection(self):
+        self.warnings_after((0, self.MODE), (10, self.MODE), (11, self.GONE))
+
+        self.assertEqual(self.warnings_after((12, self.MODE), (14, self.MODE)), 1)
+        self.assertEqual(self.warnings_after((22, self.MODE)), 2)
+
+    def test_the_time_without_a_connection_does_not_count(self):
+        self.warnings_after((0, self.MODE), (1, self.GONE), (100, self.MODE))
+
+        self.assertEqual(self.warnings_after((101, self.MODE)), 0)
+
+    def test_a_version_that_comes_a_moment_after_the_mode_is_fine(self):
+        self.assertEqual(self.warnings_after((0, self.MODE), (2, self.BOTH), (99, self.BOTH)), 0)
+        self.assertIn("The robot has the same mode list.", self.said)
+
+    def test_a_robot_that_sends_no_mode_gets_no_warning(self):
+        self.assertEqual(self.warnings_after((0, self.NOTHING), (9999, self.NOTHING)), 0)
+
+    def test_a_version_that_comes_after_the_warning_is_still_compared(self):
+        self.warnings_after((0, self.MODE), (10, self.MODE), (11, self.BOTH))
+
+        self.assertIn("The robot has the same mode list.", self.said)
+
 
 class Robot2027Test(LedPiTest):
     def test_it_works_with_a_robot_that_uses_the_2027_networktables(self):
@@ -228,11 +307,15 @@ class BrokenPatternTest(BrokenPatternBase):
                 self.assertNotIn({RED}, self.leds.frames()[green:])
 
     def test_a_pattern_that_stops_python_does_not_stop_the_leds(self):
-        self.start(AIMING=f"{DRAW}    import os\n    os._exit(0)\n")
+        for code in [0, 1, 2, 3]:
+            with self.subTest(code=code):
+                self.start(AIMING=f"{DRAW}    import os\n    os._exit({code})\n")
 
-        self.switch_to("AIMING", *RED)
-        self.leds.wait_for_text("The AIMING pattern made Python stop.")
-        self.switch_to("READY", 0, 127, 0)
+                self.switch_to("AIMING", *RED)
+                self.leds.wait_for_text("The AIMING pattern made Python stop.")
+                self.switch_to("READY", 0, 127, 0)
+                self.leds.stop()
+                self.robot.kill()
 
     def test_a_pattern_that_gets_stuck_later_shows_the_fallback_until_the_mode_changes(self):
         self.start(
@@ -519,9 +602,16 @@ class PatternProcessTest(BrokenPatternBase):
                 self.robot.kill()
 
     def test_a_pattern_without_memory_is_recorded_and_the_other_modes_still_work(self):
-        for error in ["MemoryError", "MemoryError('No memory left.')"]:
-            with self.subTest(error=error):
-                self.start(AIMING=f"{DRAW}    raise {error}\n")
+        full = f"def full(*_):\n    raise MemoryError\n{DRAW}"
+        for name, pattern in [
+            ("no message", f"{DRAW}    raise MemoryError\n"),
+            ("a message", f"{DRAW}    raise MemoryError('No memory left.')\n"),
+            # The pattern took nearly everything, and then our own code needs a little more.
+            ("after it has drawn", f"import json\n{full}    json.dumps = full\n"),
+            ("before the next frame", f"import json\n{full}    json.loads = full\n"),
+        ]:
+            with self.subTest(memory=name):
+                self.start(AIMING=pattern)
 
                 self.switch_to("AIMING", *RED)
                 self.leds.wait_for_text("The AIMING pattern used too much memory.")

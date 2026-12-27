@@ -227,6 +227,10 @@ class PretendLedPi:
         """End the connection of the pretend ssh."""
         (self._state / "cut").touch()
 
+    def press_ctrl_c(self):
+        """Press Ctrl+C in the terminal of the pretend ssh, which passes it on."""
+        (self._state / "ctrl-c").touch()
+
     @property
     def current(self):
         """The folder of the version that runs after a restart."""
@@ -257,6 +261,14 @@ class PretendLedPi:
     def is_switching(self):
         """True while the LED Pi changes the version."""
         return (self._state / "process-switch").exists()
+
+    def wait_until_it_has_switched(self):
+        """The laptop is gone, so wait until the LED Pi has finished by itself."""
+        end = monotonic() + 30
+        while self.is_switching:
+            if monotonic() > end:
+                raise TimeoutError("The LED Pi never finished.")
+            sleep(0.05)
 
     @property
     def calls(self):

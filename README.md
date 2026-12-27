@@ -283,6 +283,8 @@ Make your changes in the robot code's copy of `Leds.java`, and set `LOW_BATTERY_
 | 5 | `AUTO` | The robot drives by itself |
 | 6 | `TELEOP` | Nothing above fits |
 
+Smooth `isReady` and `isAiming` before you give them to `update`. `Leds.java` sends a change at once, so if one of them flickers between true and false, the whole strip flickers between two modes. [The check](#check-your-season) can't find that, because it looks at one mode at a time. WPILib's `Debouncer` can do this: its answer is true only after something has stayed true for a while. In `Leds.java`, `lowForLong` is an example of how to use one. How long to wait depends on your robot, so try it.
+
 ### After the mode list changes
 
 Make `LedMode.java` again with `make_java.py`, which needs Python 3.10 or newer and no internet. Hand it in with your change, and copy only that file into the robot code. [Add a mode](docs/add-a-mode.md) has every step, also for a mode that gets another name or goes away.
@@ -293,7 +295,7 @@ A test here compiles this repo's `Leds.java` too. If it fails because a mode is 
 
 The version is a short code that is made from the names of the modes. The order of the modes doesn't change it, because the robot sends a name. Comments and spacing don't change it either.
 
-If the robot has another version than the LED Pi, the LED Pi writes a warning in its log. Every mode that is in both lists still works.
+If the robot has another version than the LED Pi, the LED Pi writes a warning in its log. It also does that if the robot sends a mode, but no version for 5 seconds. Every mode that is in both lists still works.
 
 ## Run the tests
 

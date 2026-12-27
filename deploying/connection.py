@@ -16,6 +16,10 @@ from hashlib import sha256
 # What ssh returns if it can't connect, or if the connection drops.
 NO_CONNECTION = 255
 
+# What the LED Pi returns after Ctrl+C. Once ssh has connected, it passes Ctrl+C on to the LED Pi,
+# and this laptop doesn't notice it.
+STOPPED = 130
+
 # These notice within about 15 seconds that the LED Pi is gone.
 OPTIONS = [
     "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3"
@@ -26,8 +30,11 @@ OPTIONS = [
 #
 # The code goes in a folder of the person who logs in. Then set_up_led_pi.sh makes root's own
 # copy of it.
+#
+# Without the first trap, Ctrl+C could end Bash in a way that ssh returns as NO_CONNECTION.
 DEPLOY = r"""
 set -e;
+trap exit\ {stopped} INT;
 folder=$(mktemp -d ${{TMPDIR:-/tmp}}/ledpi.XXXXXX);
 trap rm\ -rf\ $folder EXIT;
 cd $folder;
@@ -65,7 +72,7 @@ class Connection:
             return self._run(
                 # -t gives sudo a terminal, so it can ask for a password.
                 ["-t", "-o", "ExitOnForwardFailure=yes", "-R", back],
-                DEPLOY.format(port=port, checksum=sha256(code).hexdigest()),
+                DEPLOY.format(port=port, checksum=sha256(code).hexdigest(), stopped=STOPPED),
             )
 
     def _give(self, server, code):
