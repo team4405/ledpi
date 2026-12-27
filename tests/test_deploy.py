@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -193,6 +194,17 @@ class GoodDeployTest(DeployTest):
 
         self.assertIn("The new version runs.", self.deploy())
 
+    def test_an_led_pi_without_internet(self):
+        self.set_up_led_pi()
+        before = self.led_pi.current
+        self.pattern.write_text(draw((9, 0, 0)))
+        self.led_pi.internet = "no"
+
+        self.assertIn("The new version runs.", self.deploy())
+
+        self.assertNotEqual(self.led_pi.current, before)
+        self.assert_runs(self.led_pi.current)
+
     def test_the_same_version_twice(self):
         self.deploy_first_version()
         running = self.led_pi.process
@@ -355,7 +367,7 @@ class StoppedDeployTest(DeployTest):
     def test_no_connection(self):
         self.set_up_led_pi()
         self.ssh = "refuses"
-        self.assert_nothing_changes("can't connect to the LED Pi", "Nothing has changed")
+        self.assert_nothing_changes("can't connect to the LED Pi", "This deploy changed nothing")
 
     def test_a_connection_that_drops_during_the_copy(self):
         self.set_up_led_pi()
@@ -493,13 +505,6 @@ class FailedStartTest(DeployTest):
 class DroppedConnectionTest(DeployTest):
     """The connection drops, or the LED Pi restarts, while it changes the version."""
 
-    def wait_for_the_led_pi(self):
-        """The laptop is gone, so wait until the LED Pi has finished by itself."""
-        end = monotonic() + 30
-        while self.led_pi.is_switching:
-            self.assertLess(monotonic(), end, "The LED Pi never finished.")
-            sleep(0.05)
-
     def test_a_good_version_starts_by_itself(self):
         self.set_up_led_pi()
         before = self.led_pi.current
@@ -508,8 +513,10 @@ class DroppedConnectionTest(DeployTest):
 
         text = self.deploy(code=1)
 
-        self.assertIn("The LED Pi goes on by itself.", text)
-        self.wait_for_the_led_pi()
+        laptop = text.partition("The connection ended before the deploy did.")[2]
+        self.assertIn("goes on by itself", laptop)
+        self.assertIn("--show-version", laptop)
+        self.led_pi.wait_until_it_has_switched()
         self.assertNotEqual(self.led_pi.current, before)
         self.assert_runs(self.led_pi.current)
 
@@ -521,7 +528,7 @@ class DroppedConnectionTest(DeployTest):
 
         self.deploy(code=1)
 
-        self.wait_for_the_led_pi()
+        self.led_pi.wait_until_it_has_switched()
         self.assert_runs(before)
 
     def test_the_last_good_version_starts_after_a_sudden_restart_in_the_middle(self):
@@ -551,7 +558,7 @@ class DroppedConnectionTest(DeployTest):
         self.led_pi.wait_for(deploy)
         self.led_pi.go_on()
 
-        self.wait_for_the_led_pi()
+        self.led_pi.wait_until_it_has_switched()
         self.assertNotEqual(self.led_pi.current, before)
         self.assert_runs(self.led_pi.current)
 
@@ -597,8 +604,127 @@ class DroppedConnectionTest(DeployTest):
         self.assertIn("already running", self.deploy(code=1))
 
         self.led_pi.go_on()
-        self.wait_for_the_led_pi()
+        self.led_pi.wait_until_it_has_switched()
         self.assertIn("already runs this version", self.deploy())
+
+
+class CtrlCTest(DeployTest):
+    """The laptop doesn't know how far the LED Pi got, so it must not say what happened there."""
+
+    # What the LED Pi says, before and after it starts the new version.
+    NOTHING_CHANGED = "The deploy stopped, and nothing changed."
+    GOES_ON = "The LED Pi goes on by itself."
+
+    def setUp(self):
+        super().setUp()
+        self.set_up_led_pi()
+        self.before = self.led_pi.current
+        self.pattern.write_text(draw((9, 0, 0)))
+
+    def assert_leaves_it_open(self, text):
+        """Check what the laptop says. It is always the last thing."""
+        laptop = text.partition("\nThis laptop doesn't follow the deploy any more.")[2]
+        self.assertIn("wait 2 minutes", laptop, text)
+        self.assertIn("--show-version", laptop)
+        for claim in ["changed", "by itself", "stopped", "can't connect"]:
+            self.assertNotIn(claim, laptop)
+
+    def assert_nothing_changed(self):
+        self.assertFalse(self.led_pi.is_switching)
+        self.assert_runs(self.before)
+
+    def test_before_the_new_version_starts(self):
+        # At the first two, the LED Pi's script can't say anything yet.
+        for step, says in [("sudo", 0), ("flock", 0), ("setpriv", 1), ("sync", 1)]:
+            with self.subTest(step=step):
+                self.led_pi.stops = step
+
+                text = self.deploy(code=1)
+
+                self.assertEqual(text.count(self.NOTHING_CHANGED), says, text)
+                self.assertNotIn("goes on by itself", text)
+                self.assert_leaves_it_open(text)
+                self.assert_nothing_changed()
+
+    def test_after_the_new_version_starts(self):
+        self.led_pi.waits = "systemctl restart"
+        deploy = self.start_deploy()
+        self.led_pi.wait_until_it_waits()
+
+        self.led_pi.press_ctrl_c()
+        code, text = self.led_pi.wait_for(deploy)
+        self.led_pi.go_on()
+
+        self.assertEqual(code, 1, text)
+        self.assertIn(self.GOES_ON, text)
+        self.assertNotIn("nothing changed", text.lower())
+        self.assert_leaves_it_open(text)
+        self.led_pi.wait_until_it_has_switched()
+        self.assertNotEqual(self.led_pi.current, self.before)
+        self.assert_runs(self.led_pi.current)
+
+    def test_after_the_last_good_version_is_back(self):
+        """The LED Pi has finished, and only checks that this version still runs."""
+        (self.repo / "led_pi" / "log.py").write_text("1 / 0\n")
+        self.led_pi.stops = "sleep 5"
+
+        text = self.deploy(code=1)
+
+        self.assertNotIn(self.GOES_ON, text)
+        self.assertNotIn(self.NOTHING_CHANGED, text)
+        self.assert_leaves_it_open(text)
+        self.assert_nothing_changed()
+
+    def press_ctrl_c_on_the_laptop(self, deploy):
+        """Only the programs on the laptop notice this one, such as before ssh has connected."""
+        os.killpg(deploy.pid, signal.SIGINT)
+        deploy.wait(timeout=30)  # The LED Pi may still be busy after that.
+
+    def stop_while_ssh_asks_for_a_password(self, *options):
+        """Return what the command says."""
+        self.ssh = "asks"
+        deploy = self.start_deploy(*options)
+        end = monotonic() + 30
+        while not self.ssh_calls():
+            self.assertLess(monotonic(), end, "It never started ssh.")
+            sleep(0.05)
+        self.press_ctrl_c_on_the_laptop(deploy)
+        code, text = self.led_pi.wait_for(deploy)
+        self.assertEqual(code, 1, text)
+        return text
+
+    def test_while_ssh_asks_for_a_password(self):
+        text = self.stop_while_ssh_asks_for_a_password()
+
+        self.assertIn("This deploy changed nothing on the LED Pi.", text)
+        self.assertNotIn("can't connect", text)
+        self.assert_nothing_changed()
+
+    def test_while_it_asks_for_the_version(self):
+        """An earlier deploy can still be changing the version, and the laptop doesn't know that."""
+        text = self.stop_while_ssh_asks_for_a_password("--show-version")
+
+        self.assertIn("This command was stopped.", text)
+        self.assertNotIn("changed", text)
+
+    def test_when_the_laptop_ends_ssh_after_the_new_version_starts(self):
+        """As without a terminal on the LED Pi, which then never hears of it."""
+        self.led_pi.waits = "systemctl restart"
+        deploy = self.start_deploy()
+        self.led_pi.wait_until_it_waits()
+
+        self.press_ctrl_c_on_the_laptop(deploy)
+        self.led_pi.go_on()
+
+        code, text = self.led_pi.wait_for(deploy)
+        self.assertEqual(code, 1, text)
+        self.assertIn("This laptop doesn't follow the deploy any more.", text)
+        self.assertNotIn("nothing changed", text.lower())
+        self.assertNotIn("changed nothing", text)
+        self.assertNotIn("stopped", text)
+        self.led_pi.wait_until_it_has_switched()
+        self.assert_runs(self.led_pi.current)
+        self.assertNotEqual(self.led_pi.current, self.before)
 
 
 class SwitchTest(unittest.TestCase):

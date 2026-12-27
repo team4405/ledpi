@@ -128,8 +128,9 @@ class Strip(Leds):
     def colors(self):
         """The color of every LED, in wiring order.
 
-        Everything is checked again here, so no pattern can send the strip a
-        bad color or move the sections after it.
+        Everything is checked again here. This finds a bad color, or a section with
+        the wrong number of colors, which would move the sections after it. It can't
+        stop a pattern that changes the strip's private names on purpose.
         """
         colors = []
         for name, leds in self._layout:

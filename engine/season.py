@@ -46,9 +46,9 @@ class Pattern:
 def load_season(folder):
     """Read a season from its folder.
 
-    The files are read again on every call, so a changed pattern is picked up
-    without starting Python again. A mistake in the mode list or the layout is
-    raised as a Mistake. A mistake in a pattern waits until it is drawn.
+    The mode list and the layout are read now. A mistake in one of them is raised
+    as a Mistake. A pattern's file is read when the pattern is first drawn, so a
+    mistake in it waits until then.
     """
     folder = Path(folder)
     modes = load_modes(folder)

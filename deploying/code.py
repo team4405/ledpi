@@ -13,7 +13,7 @@ from deploying.git import NoCommit, look_up_commit
 from led_pi.unix_lines import use_unix_lines
 from led_pi.version import CHANGED, UNSURE, VERSION_FILE, is_marked
 
-# What the LED Pi runs. set_up_led_pi.sh has this list too.
+# What the LED Pi runs. set_up_led_pi.sh has this list too, and a test compares them.
 CODE = ["engine", "led_pi", "season", "run_leds.py", "requirements-led-pi.txt"]
 SENT = [*CODE, "set_up_led_pi.sh"]
 FOR_THE_CHECK = ["check.py", "season_check", "java"]

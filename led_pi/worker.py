@@ -18,8 +18,10 @@ from queue import SimpleQueue
 from engine import Engine, Season, load_pattern
 
 
-# The exit code that means a pattern used too much memory.
-OUT_OF_MEMORY = 3
+# The last answer if there is no memory left. It isn't an exit code, because a pattern can end
+# Python with any of those. The line is ready from the start, so it needs no more memory.
+OUT_OF_MEMORY = {"out_of_memory": True}
+OUT_OF_MEMORY_LINE = json.dumps(OUT_OF_MEMORY).encode() + b"\n"
 
 # The most memory for this Python, in bytes. A quarter of the smallest Raspberry Pi 4, which
 # has 1 GB. The engine and the sample season need less than a tenth of this.
@@ -34,18 +36,17 @@ def limit_memory(most=MOST_MEMORY):
         resource.setrlimit(resource.RLIMIT_DATA, (most, most))
 
 
-def draw(engine, request):
-    """Return the engine's frame. End this Python if there is no memory left.
+def end_without_memory(answers):
+    """Say that there is no memory left, and end this Python.
 
     A pattern keeps its memory after a crash. A new Python starts with none in use.
+
+    answers: the number of the file for the answers.
     """
     try:
-        frame = engine.draw(**request)
-    except MemoryError:  # There wasn't even enough to explain the crash.
-        os._exit(OUT_OF_MEMORY)
-    if frame.out_of_memory:
-        os._exit(OUT_OF_MEMORY)
-    return frame
+        os.write(answers, OUT_OF_MEMORY_LINE)
+    finally:
+        os._exit(1)
 
 
 def take_over(number, mode):
@@ -60,9 +61,12 @@ def take_over(number, mode):
     return ours
 
 
-def read_all(requests, queue):
-    for line in requests:
-        queue.put(json.loads(line))
+def read_all(requests, queue, answers):
+    try:
+        for line in requests:
+            queue.put(json.loads(line))
+    except MemoryError:
+        end_without_memory(answers)
     # The LED Pi program has ended, so stop too, even inside a pattern. This also stops
     # everything that a pattern started, but not on Windows.
     if hasattr(os, "killpg"):
@@ -89,15 +93,21 @@ def main():
         engine.give_up(start["give_up"])
 
     queue = SimpleQueue()
-    threading.Thread(target=read_all, args=(requests, queue), daemon=True).start()
+    threading.Thread(target=read_all, args=(requests, queue, answers.fileno()), daemon=True).start()
     site.setquit()  # Without packages, Python leaves out exit(). A pattern may try it.
     answer(ready=True)
     take_over(2, "w")  # Until here, Python can say why it didn't start.
-    while True:
-        request = queue.get()
-        number = request.pop("number")
-        frame = draw(engine, request)
-        answer(number=number, colors=frame.colors, error=frame.error)
+    try:
+        while True:
+            request = queue.get()
+            number = request.pop("number")
+            frame = engine.draw(**request)
+            if frame.out_of_memory:
+                break
+            answer(number=number, colors=frame.colors, error=frame.error)
+    except MemoryError:  # There wasn't even enough to explain the crash, or to answer.
+        pass
+    end_without_memory(answers.fileno())
 
 
 if __name__ == "__main__":

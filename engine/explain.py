@@ -1,5 +1,6 @@
 """Explains a mistake in a student's file, in words a new student can follow."""
 
+import ast
 import inspect
 import linecache
 import math
@@ -12,6 +13,9 @@ from engine.mistakes import Mistake, did_you_mean
 from engine.strip import Leds, Strip
 
 HELPERS = [name for name in vars(Leds) if not name.startswith("_")]
+
+# Python's own functions that a pattern is likely to use.
+FUNCTIONS = ["abs", "float", "int", "len", "max", "min", "print", "range", "round", "sum"]
 
 # Part of Python's message for code it can't read, and what to tell the student.
 UNREADABLE = [
@@ -69,17 +73,17 @@ def explain(error, path, owner, drawing=False):
         message.append(f"    {code}")
 
     try:
-        message += _describe(error, frame, drawing)
+        message += _describe(error, frame, line, drawing)
     except (Exception, SystemExit):  # Some errors can't even be printed.
         message.append(f"Python says: {type(error).__name__}")
     return "\n".join(message)
 
 
-def _describe(error, frame, drawing):
+def _describe(error, frame, line, drawing):
     """Return plain words, if we have some, and then Python's own message."""
     if isinstance(error, Mistake):
         return [str(error)]
-    words = _find_words(error, frame, drawing)
+    words = _find_words(error, frame, line, drawing)
     return [*([words] if words else []), _quote_python(error)]
 
 
@@ -104,7 +108,7 @@ def _quote_python(error):
     return f"Python says: {type(error).__name__}: {text}".removesuffix(": ")
 
 
-def _find_words(error, frame, drawing):
+def _find_words(error, frame, line, drawing):
     """Say what is wrong in plain words, or return None for a mistake we don't know."""
     match error:
         case SyntaxError(text=str(text)) if text.strip().startswith("else if"):
@@ -115,7 +119,7 @@ def _find_words(error, frame, drawing):
             words = "This line uses a name that has no value yet in this function."
             return f"{words} To make things move, use time." if drawing else words
         case NameError(name=str(name)) if frame:
-            return _explain_name(name, frame, drawing)
+            return _explain_name(name, frame, line, drawing)
         case FrozenInstanceError():
             return "You can't change the alliance. Use your own name, such as COLOR = (0, 255, 0)."
         case AttributeError(name=str(name)):
@@ -138,7 +142,7 @@ def _find_words(error, frame, drawing):
             return "This file can't stop Python. Take this line out."
 
 
-def _explain_name(name, frame, drawing):
+def _explain_name(name, frame, line, drawing):
     known = {**frame.f_globals, **frame.f_locals}
     unknown = f"Python doesn't know the name {name!r}."
     if name in ("math", "random"):
@@ -153,13 +157,46 @@ def _explain_name(name, frame, drawing):
         return f"Only draw knows {name!r}. Lines inside draw need four spaces at their start."
     if name in HELPERS:
         return f"{name} needs something to draw on, such as strip.{name}(...)."
-    if guess := did_you_mean(name, [*known, "True", "False", "None"]):
+    if _is_called(name, frame, line):
+        guess = _suggest_function(name, known)
+    else:
+        guess = did_you_mean(name, [*known, "True", "False", "None"])
+    if guess:
         return unknown + guess
     if hasattr(math, name):
         return f"Add this line at the top: from math import {name}"
     return (
         f"{unknown} Check the spelling. "
         f"If it is a color, add it at the top, such as {name} = (255, 0, 0)."
+    )
+
+
+def _suggest_function(name, known):
+    """Return a hint for a name that is called, or "" if none is close.
+
+    Other names don't get this one, because orange is close to range.
+    """
+    own = [choice for choice, value in known.items() if callable(value)]
+    choices = [*own, *FUNCTIONS, *HELPERS]
+    swapped = [choice for choice in choices if sorted(choice) == sorted(name)]
+    return (
+        did_you_mean(name, swapped, closeness=0)  # The same letters in another order.
+        or did_you_mean(name, choices, closeness=0.85)  # Not lower: paint is close to print.
+        or did_you_mean(name, own)
+    )
+
+
+def _is_called(name, frame, line):
+    """Return True if this line calls the name like a function, such as rang(3)."""
+    try:
+        code = ast.parse("".join(linecache.getlines(frame.f_code.co_filename)))
+    except (SyntaxError, ValueError):
+        return False  # Someone changed the file while the code from before still runs.
+    return any(
+        isinstance(part, ast.Call)
+        and isinstance(part.func, ast.Name)
+        and (part.func.id, part.func.lineno) == (name, line)
+        for part in ast.walk(code)
     )
 
 

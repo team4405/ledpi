@@ -13,6 +13,8 @@ from tests.java_tools import compile_java, find_java, find_wpilib
 from tests.season_commands import REPO, SeasonCommandTest
 from tests.seasons import write_season
 
+# The modes in the starter's season/modes.py. If the starter gets another mode there, change
+# this list too. Otherwise, ExampleTest skips its tests as soon as Leds.java uses that mode.
 STARTER_MODES = ["DISABLED", "AUTO", "TELEOP", "AIMING", "READY", "LOW_BATTERY"]
 PATTERN = "def draw(strip, alliance, time):\n    strip.fill(alliance.color)\n"
 

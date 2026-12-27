@@ -4,7 +4,7 @@ As the real one does, it passes a port of the LED Pi on to a port of the laptop,
 what it started when the connection drops. It never asks for a password, and it uses no
 network.
 
-PRETEND_SSH:         "refuses" if it can't connect
+PRETEND_SSH:         "refuses" if it can't connect, or "asks" if it waits for a password
 PRETEND_SSH_CUT:     how much of the code arrives before the connection drops, in bytes
 """
 
@@ -40,6 +40,9 @@ def main():
     if os.environ["PRETEND_SSH"] == "refuses":
         print("ssh: connect to host ledpi.local port 22: No route to host", file=sys.stderr)
         return NO_CONNECTION
+    if os.environ["PRETEND_SSH"] == "asks":
+        time.sleep(60)
+        return NO_CONNECTION
     dropped = threading.Event()
     if "-R" in options:
         _, port, _, laptop_port = options[options.index("-R") + 1].split(":")
@@ -54,8 +57,19 @@ def main():
         env={**os.environ, "PATH": os.environ["PRETEND_LED_PI_PATH"], "PRETEND_USER": "1000"},
         start_new_session=True,
     )
-    cut = Path(os.environ["PRETEND_STATE"]) / "cut"
+
+    def hang_up(*_):
+        """After a Ctrl+C that ends ssh itself, the LED Pi notices only the end of the connection."""
+        os.killpg(remote.pid, signal.SIGHUP)
+        sys.exit(NO_CONNECTION)
+
+    signal.signal(signal.SIGINT, hang_up)
+    state = Path(os.environ["PRETEND_STATE"])
+    cut, ctrl_c = state / "cut", state / "ctrl-c"
     while remote.poll() is None:
+        if ctrl_c.exists():  # ssh passes it on, and it reaches every program in the terminal.
+            ctrl_c.unlink()
+            os.killpg(remote.pid, signal.SIGINT)
         if dropped.is_set() or cut.exists():
             os.killpg(remote.pid, signal.SIGHUP)
             remote.wait()
@@ -63,7 +77,8 @@ def main():
             print("client_loop: send disconnect: Broken pipe", file=sys.stderr)
             return NO_CONNECTION
         time.sleep(0.02)
-    return remote.returncode
+    # The real one returns this too if a signal ended the command.
+    return NO_CONNECTION if remote.returncode < 0 else remote.returncode
 
 
 if __name__ == "__main__":

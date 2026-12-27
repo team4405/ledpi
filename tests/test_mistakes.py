@@ -84,6 +84,60 @@ class MistakeTest(unittest.TestCase):
         ]:
             self.expect_in_draw(code, words)
 
+    def test_a_misspelled_function_is_not_taken_for_a_color(self):
+        for code, words in [
+            ("for led in rang(3): pass", "Did you mean 'range'?"),
+            ("prnt(3)", "Did you mean 'print'?"),
+            ("fil(GREEN)", "Did you mean 'fill'?"),
+            ("pritn(3)", "Did you mean 'print'?"),
+            ("rnage(3)", "Did you mean 'range'?"),
+            ("roudn(3)", "Did you mean 'round'?"),
+            ("flaot(3)", "Did you mean 'float'?"),
+            ("itn(3)", "Did you mean 'int'?"),
+            ("chsae(GREEN, time)", "Did you mean 'chase'?"),
+        ]:
+            self.expect_in_draw(code, words)
+
+        # Each of these is close to the name of one of Python's own functions.
+        for color in ["orange", "pink", "purple", "red", "white"]:
+            for code in [f"strip.fill({color})", f"strip.fill({color})  # {color} (for now)"]:
+                advice = f"If it is a color, add it at the top, such as {color} = (255, 0, 0)."
+                self.expect_in_draw(code, advice)
+
+    def test_a_called_name_that_is_not_close_to_a_function_gets_no_suggestion(self):
+        for name in ["sleep", "wait", "randint", "blink", "color", "spin", "slide", "paint", "srt"]:
+            words = f"Python doesn't know the name {name!r}. Check the spelling."
+            self.expect_in_draw(f"{name}(3)", words)
+
+    def test_a_students_own_function_is_suggested_unless_another_is_much_closer(self):
+        for name, call, words in [
+            ("flash_ring", "flash(3)", "Did you mean 'flash_ring'?"),
+            ("distance", "dist(3)", "Did you mean 'distance'?"),
+            ("change", "rang(3)", "Did you mean 'range'?"),
+            ("paint", "prnt(3)", "Did you mean 'print'?"),
+            ("around", "roud(3)", "Did you mean 'round'?"),
+        ]:
+            with self.subTest(call=call):
+                self.expect(f"def {name}(x):\n    pass\n\n\n{DRAW}    {call}\n", 6, words)
+
+    def test_a_color_is_not_suggested_for_a_name_that_is_called(self):
+        source = f"ORANGE = (255, 100, 0)\n\n\n{DRAW}    for led in rang(3): pass\n"
+
+        self.expect(source, 5, "Did you mean 'range'?")
+
+    def test_a_file_with_a_half_finished_change_still_gets_an_explanation(self):
+        source = f"{DRAW}    if time > 1:\n        rang(3)\n"
+        write_season(self.folder, LAYOUT, {"AUTO": source})
+        engine = Engine(load_season(self.folder))
+        self.assertIsNone(engine.draw("AUTO", "red", connected=True, time=0.0).error)
+
+        # The code from before is still running when someone saves this.
+        path = self.folder / "patterns" / "auto.py"
+        path.write_text(source + "    strip.fill((0, 255\n", encoding="utf-8")
+        error = engine.draw("AUTO", "red", connected=True, time=2.0).error
+
+        self.assertIn("Python doesn't know the name 'rang'.", error)
+
     def test_a_line_that_is_outside_draw_by_mistake(self):
         self.expect(f"{DRAW}    pass\nstrip.fill((0, 255, 0))\n", 3, "Only draw knows 'strip'.")
 

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from engine import Engine, Mistake, Season, limits, load_season
 from engine.dimming import is_inside_limits
+from engine.strip import Strip
 from tests.seasons import write_season
 
 REPO = Path(__file__).parents[1]
@@ -139,19 +140,20 @@ class LimitsTest(unittest.TestCase):
 
                 self.assertEqual(frame.colors, [shown] * 126)
 
-    def test_a_pattern_cannot_make_the_strip_longer(self):
-        for line in [
-            'strip._layout.append({"name": "more", "leds": 5000})',
-            'strip._layout[0]["leds"] = 5000',
+    def test_a_strip_keeps_its_length_when_the_layout_changes(self):
+        for name, change in [
+            ("a new section", lambda layout: layout.append({"name": "more", "leds": 5000})),
+            ("a longer section", lambda layout: layout[0].update(leds=5000)),
         ]:
-            with self.subTest(line=line):
-                engine = self.load(f"def draw(strip, alliance, time):\n    {line}\n", leds=126)
-                engine.draw("AUTO", "red", True, 0.0)
+            with self.subTest(change=name):
+                layout = [{"name": "side", "leds": 125}, {"name": "ring", "leds": 1}]
+                strip = Strip(layout)
 
-                frame = engine.draw_section_test()
+                change(layout)
 
-                self.assertEqual(len(frame.colors), 126)
-                self.assert_inside_the_limits([frame])
+                strip.fill((255, 0, 0))
+                self.assertEqual(len(strip), 126)
+                self.assertEqual(strip.colors, ((255, 0, 0),) * 126)
 
     def test_a_strip_that_is_over_the_current_limit_when_dark_stays_dark(self):
         # Loading a layout this long is a mistake, so this season skips that check.

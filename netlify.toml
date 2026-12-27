@@ -13,3 +13,11 @@
   from = "/"
   to = "/simulator/"
   status = 302
+
+# The simulator's kept copy is only in a browser. A hard reload of it asks the site for this
+# address, so open the normal page. It must be a redirect: at the old address, the page would
+# say that it is the kept copy.
+[[redirects]]
+  from = "/simulator/kept/*"
+  to = "/simulator/"
+  status = 302

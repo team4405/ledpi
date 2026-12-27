@@ -12,7 +12,8 @@ import { drawStrip } from "./strip.js";
 const SHOWS = {
   pattern: {},
   disconnected: { source: null, connected: false },
-  unknown: { source: null, mode: "NOT_IN_THE_MODE_LIST" },
+  // The check refuses a mode with spaces in its name, so no safe season has this one.
+  unknown: { source: null, mode: "not in the mode list" },
   "section-test": { source: null, sectionTest: true },
 };
 
@@ -115,7 +116,11 @@ async function showFrames(python, readEditor, { paint, showCurrent }) {
     };
     const answer = await python.draw({ ...choice, time: performance.now() / 1000 });
 
-    if (answer.stopped) showCurrent(); // The old numbers aren't true any more.
+    if (answer.stopped) {
+      // The old frame and its numbers aren't true any more.
+      paint();
+      showCurrent();
+    }
     if (answer.stopped && choice.source === null) {
       showMessage("Python stopped. Starting it again."); // No pattern was running.
       python = await startPython();
@@ -138,6 +143,9 @@ async function showFrames(python, readEditor, { paint, showCurrent }) {
 }
 
 async function run() {
+  // Without its styles, the page would look broken, and it could keep a copy that isn't one
+  // version. The browser itself starts this script even if they failed.
+  if (!(await window.stylesLoaded)) throw new Error("simulator.css could not be loaded.");
   const python = await startPython();
   const { patterns, layout, limits, files } = python.setup;
   const strip = buildStrip(layout, limits);
@@ -154,6 +162,7 @@ async function run() {
     });
   }
   showMessage("");
+  document.querySelector("#kept-copy-note").remove();
   await showFrames(python, patternEditor.read, strip);
 }
 

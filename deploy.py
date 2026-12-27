@@ -19,10 +19,15 @@ import tempfile
 from pathlib import Path
 
 from deploying.code import CantSend, Code
-from deploying.connection import NO_CONNECTION, Connection, find_ssh
+from deploying.connection import NO_CONNECTION, STOPPED, Connection, find_ssh
 
 REPO = Path(__file__).resolve().parent
-STOPPED = 130  # The exit code after Ctrl+C.
+
+# What to do when only the LED Pi knows how the deploy ended.
+ASK_LATER = (
+    "To see which version the LED Pi has, wait 2 minutes. Then run this command again with "
+    "--show-version at the end."
+)
 
 
 def read_options():
@@ -76,6 +81,17 @@ def explain_no_connection():
     )
 
 
+def explain_stop(connection):
+    """Return what to say after Ctrl+C during a deploy.
+
+    It can reach the LED Pi, this program or both. The LED Pi says what it does then, but not
+    always, and this program can't read it. So this must fit with whatever it said.
+    """
+    if not connection.has_connected:
+        return "\nThis command was stopped. This deploy changed nothing on the LED Pi."
+    return f"\nThis laptop doesn't follow the deploy any more.\n{ASK_LATER}"
+
+
 def deploy(connection):
     try:
         code = Code(REPO)
@@ -89,13 +105,15 @@ def deploy(connection):
 
     print("\nConnecting to the LED Pi. If it asks for a password, type it and press Enter.")
     result = connection.deploy(code.pack())
-    if result in (NO_CONNECTION, STOPPED):
+    if result == STOPPED:
+        sys.exit(explain_stop(connection))
+    if result == NO_CONNECTION:
         if not connection.has_connected:
-            sys.exit(f"{explain_no_connection()}\nNothing has changed on the LED Pi.")
+            sys.exit(f"{explain_no_connection()}\nThis deploy changed nothing on the LED Pi.")
         sys.exit(
-            "\nThe connection ended before the deploy did. The LED Pi goes on by itself. After "
-            "about 2 minutes, it runs the new version or the one from before.\n"
-            "To see which one, run this command again with --show-version at the end."
+            "\nThe connection ended before the deploy did. If the LED Pi was already starting "
+            "the new version, it goes on by itself, and keeps that version only if it runs. "
+            f"If not, nothing has changed.\n{ASK_LATER}"
         )
     return result
 
@@ -109,7 +127,9 @@ def main():
     try:
         return show_version(connection) if options.show_version else deploy(connection)
     except KeyboardInterrupt:
-        sys.exit("\nYou stopped the deploy. To see the version on the LED Pi, use --show-version.")
+        if options.show_version:  # An earlier deploy may still be changing the version.
+            sys.exit("\nThis command was stopped.")
+        sys.exit(explain_stop(connection))
 
 
 if __name__ == "__main__":

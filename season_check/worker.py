@@ -10,8 +10,11 @@ import site
 import traceback
 from itertools import chain
 from pathlib import Path
+from types import SimpleNamespace
 
 from engine import Engine, Mistake, Season
+from engine import built_in as engine_patterns
+from engine import engine as engine_file
 from engine.explain import explain
 from engine.season import Pattern, read_layout, read_modes
 from led_pi.settings import load_settings
@@ -93,6 +96,11 @@ def pattern(watch, path, mode, layout, alliance):
     """Draw one pattern for one alliance."""
     memory = Memory(sum(section["leds"] for section in layout))
     hide_the_rest()
+    # The engine draws the fallback right after a crash. Here it gets one that draws nothing,
+    # because a real one that never ends would hide the mistake in this pattern. The real one
+    # has a check of its own, and a pattern can still import it.
+    stand_in = {**vars(engine_patterns), "fallback": lambda strip, alliance, time: None}
+    engine_file.built_in = SimpleNamespace(**stand_in)
     engine = Engine(Season([mode], layout, {mode: WatchedPattern(Path(path), watch, memory)}))
     request = {"mode": mode, "alliance": alliance, "connected": True}
     return draw_all(watch, engine, request)
@@ -100,6 +108,13 @@ def pattern(watch, path, mode, layout, alliance):
 
 def built_in(watch, name, layout, alliance):
     """Draw a pattern that students don't write, or the fallback."""
+    draw = getattr(engine_patterns, name)
+
+    def draw_watched(strip, alliance, time):
+        with watch:  # As in WatchedPattern, the engine's own time doesn't count.
+            draw(strip, alliance, time)
+
+    setattr(engine_patterns, name, draw_watched)
     engine = Engine(Season(["CRASHED"], layout, {"CRASHED": object()}))
     engine.give_up("CRASHED")
     shown_for = {

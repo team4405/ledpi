@@ -239,6 +239,13 @@ class Drawer:
         if not self._ready:
             self._ready = True
             return False
+        if answer == OUT_OF_MEMORY:
+            # The memory that a pattern keeps can run out while the next one is drawn.
+            self._replace_worker(
+                "used too much memory.\nLook for a list that keeps growing, in this pattern or in "
+                "one that ran before it."
+            )
+            return True
         if not self._is_frame(answer):
             if isinstance(answer, dict) and answer.get("number") == self._number - 1:
                 self._asked = None  # It comes from the pattern before this one.
@@ -299,9 +306,7 @@ class Drawer:
         if not self._ready:  # No pattern has run yet, so it isn't a pattern's mistake.
             self._record_failed_start(f"exit code {code}")
             return
-        if code == OUT_OF_MEMORY and not what_it_did:
-            what_it_did = "used too much memory.\nLook for a list that keeps growing."
-        elif not what_it_did:
+        if not what_it_did:
             what_it_did = "made Python stop.\nLook for a line that does this, such as os._exit."
 
         self._start_at = self._started_at + BETWEEN_STARTS

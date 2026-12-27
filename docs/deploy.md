@@ -85,7 +85,14 @@ The lines above it are the last messages of the new version. Look there for the 
 
 A pattern that crashes doesn't count as a failed start. [The fallback](../README.md#if-your-pattern-has-a-mistake) shows for that mode, and the other modes work.
 
-If the connection drops, or if you press Ctrl+C, the LED Pi goes on by itself. It never stays without a version. If the LED Pi restarts in the middle, the last good version starts. Wait 2 minutes, and [ask it which version runs](#see-which-version-runs).
+## If the deploy ends early
+
+The connection can drop, or you can press Ctrl+C. What happens then depends on the moment:
+
+- **Before the LED Pi starts the new version:** nothing changes. It still has the version from before.
+- **After that:** the LED Pi goes on by itself. It keeps the new version only if that one runs.
+
+The laptop can't always tell which one it was. So wait 2 minutes, and [ask the LED Pi which version it has](#see-which-version-runs). It never stays without a version. If the LED Pi restarts in the middle, the last good version starts.
 
 ## If something goes wrong
 
