@@ -18,9 +18,20 @@ set -euo pipefail
 umask 022
 
 usage="Run this on the LED Pi, from a folder with the whole repo in it:
-    sudo bash set_up_led_pi.sh"
+    sudo bash set_up_led_pi.sh
+
+It can have one of these options:
+    --deploy    Only put this code on an LED Pi that is set up. People normally use deploy.py for that.
+    --help      Show this text, and do nothing. -h does the same.
+
+Exit codes:
+    0    It finished without a problem.
+    1    There was a problem. The messages say what it was.
+    2    The options were wrong, so it did nothing.
+    130  It was stopped, such as by Ctrl+C or a lost connection."
 
 # What the LED Pi needs from this repo. The Python packages are in requirements-led-pi.txt.
+# deploying/code.py has this list too, and a test compares them.
 code=(engine led_pi season run_leds.py requirements-led-pi.txt)
 
 # What it needs from Raspberry Pi OS. A C compiler and Python's headers compile the package
@@ -38,7 +49,7 @@ opt=$root/opt/ledpi
 config=$root/boot/firmware/config.txt
 restart_needed=$root/run/ledpi-restart-needed  # A restart removes everything in /run.
 unfinished=""  # What to say if the script ends now. Empty if it isn't in the middle.
-switching=""  # Not empty once ledpi-switch has started. It can go on after this script ends.
+switching=no  # "yes" once ledpi-switch has started. It can go on after this script ends.
 releases_to_keep=5
 
 say() {
@@ -51,11 +62,20 @@ stop() {
 }
 
 # The script calls this when it ends for any reason, such as a problem or Ctrl+C.
-# shellcheck disable=SC2317,SC2329  # The trap in start_changing calls it.
+# shellcheck disable=SC2317,SC2329  # The trap in main calls it.
 finish() {
-  if [[ -z $unfinished ]]; then return; fi
-  if [[ -z $switching ]]; then remove_unfinished; fi
-  say "" "$unfinished" >&2
+  local result=$?
+  trap '' PIPE
+  if [[ -n $unfinished ]]; then
+    if [[ $switching != yes ]]; then remove_unfinished; fi
+    say "" "$unfinished" >&2 || true  # Perhaps nothing reads it any more.
+  fi
+  # A command that fails ends this script with its own exit code, such as 100 from apt-get.
+  case $result in
+    0 | 130) ;;
+    141) exit 130 ;;  # The command got the signal PIPE.
+    *) exit 1 ;;
+  esac
 }
 
 # Only the run that has the lock may do this.
@@ -176,8 +196,6 @@ start_changing() {  # What to say if the script ends in the middle.
   take_lock
   before=$(find_current)
   unfinished=$1
-  trap finish EXIT
-  trap 'exit 130' INT TERM HUP
   mkdir -p "$opt/packages" "$opt/releases"
   remove_unfinished  # From a run that couldn't clean up.
   copy_code
@@ -415,20 +433,28 @@ deploy() {
 }
 
 main() {
-  local only_deploy=""
+  local only_deploy=no
+  # PIPE comes if what reads the messages is gone. Ignore the next one, because exit writes
+  # the rest of a message, and a second PIPE there would skip finish.
+  trap "trap '' PIPE; exit 130" INT TERM HUP PIPE
+  if (($# > 1)); then
+    say "This script takes only one option, and it got $#: $*" "" "$usage" >&2
+    exit 2
+  fi
   if (($#)); then
     case $1 in
       --deploy) only_deploy=yes ;;
       -h | --help) printf '%s\n' "$usage"; exit ;;
-      *) printf '%s\n' "This script has no option $1." "$usage" >&2; exit 2 ;;
+      *) printf '%s\n' "This script has no option $1." "" "$usage" >&2; exit 2 ;;
     esac
   fi
+  trap finish EXIT
   # Python looks for its files in the current folder too. Anyone could put one in theirs, and
   # root would run it. Only root can write in this one.
   cd /
   check_system
   check_code "$here"
-  if [[ -n $only_deploy ]]; then deploy; else set_up; fi
+  if [[ $only_deploy == yes ]]; then deploy; else set_up; fi
   exit  # Now, so Bash doesn't read lines that someone added to this file meanwhile.
 }
 

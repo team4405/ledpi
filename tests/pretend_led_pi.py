@@ -185,12 +185,12 @@ class PretendLedPi:
         """Let the call that waits go on. No other call waits after that."""
         (self._state / "waiting").rename(self._state / "waited")
 
-    def start(self, repo, *options):
+    def start(self, repo, *options, output=subprocess.PIPE):
         """Start the script, and don't wait for it."""
         return subprocess.Popen(
             ["bash", str(Path(repo) / "set_up_led_pi.sh"), *options],
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
+            stdout=output,
             stderr=subprocess.STDOUT,
             encoding="utf-8",
             cwd=self.current_folder,

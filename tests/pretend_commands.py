@@ -11,6 +11,9 @@ import sys
 import time
 from pathlib import Path
 
+NEED_INTERNET = ["apt-get", "curl", "pip"]
+FAILURES = {"apt-get": 100, "curl": 6}  # The exit code of a call that fails. The others return 1.
+
 
 def answer(name, options):
     """Return the exit code."""
@@ -18,9 +21,10 @@ def answer(name, options):
     call = " ".join([name, *options])
     if starts_with(call, "PRETEND_STOPS"):
         os.killpg(0, signal.SIGINT)  # Ctrl+C reaches every program in the terminal.
-    if starts_with(call, "PRETEND_FAILS"):
+    offline = name in NEED_INTERNET and os.environ["PRETEND_INTERNET"] != "yes"
+    if offline or starts_with(call, "PRETEND_FAILS"):
         print(f"{name}: this is a pretend problem", file=sys.stderr)
-        return 1
+        return FAILURES.get(name, 1)
     if starts_with(call, "PRETEND_WAITS") and not (state / "waited").exists():
         (state / "waiting").touch()
         end = time.monotonic() + 60
@@ -50,8 +54,6 @@ def answer(name, options):
             return 1
     elif name == "useradd":
         (state / f"user-{options[-1]}").touch()
-    elif name == "curl":
-        return 0 if os.environ["PRETEND_INTERNET"] == "yes" else 6
     elif name == "sha256sum":
         from hashlib import sha256
 

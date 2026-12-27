@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from deploying.code import CODE
 from led_pi.root import OWN_USER
 from tests.leds import DRAW, LAYOUT, Command
 from tests.pretend_led_pi import PretendLedPi
@@ -124,9 +125,42 @@ class UnsupportedSystemTest(SetUpTest):
         shutil.rmtree(self.repo / "engine")
         self.assert_stops("engine", "whole repo")
 
+    def test_ctrl_c_before_it_changes_anything(self):
+        before = self.led_pi.list_files()
+        self.led_pi.stops = "curl"
+
+        self.set_up(code=130)
+
+        self.assertEqual(self.led_pi.list_files(), before)
+
+
+class OptionsTest(SetUpTest):
+    def assert_wrong(self, *options, says):
+        """Check that the script stops before it does anything, and that it shows its help."""
+        before = self.led_pi.list_files()
+
+        text = self.set_up(*options, code=2)
+
+        self.assertIn(says, text)
+        self.assertIn("sudo bash set_up_led_pi.sh", text)
+        self.assertEqual(self.led_pi.list_files(), before)
+        self.assertEqual(self.led_pi.calls, [])  # So it didn't even look at the board.
+
     def test_an_option_that_it_does_not_have(self):
-        text = self.set_up("--fast", code=2)
-        self.assertIn("sudo bash", text)
+        self.assert_wrong("--fast", says="no option --fast")
+
+    def test_more_than_one_option(self):
+        for options in [["--deploy", "--help"], ["--help", "--fast"]]:
+            with self.subTest(options):
+                self.assert_wrong(*options, says=f"only one option, and it got 2: {' '.join(options)}")
+
+    def test_the_help(self):
+        text = self.set_up("--help")
+
+        self.assertRegex(text, r"(?m)^ +--deploy .*\bdeploy\.py\b")
+        codes = re.findall(r"(?m)^ +(\d+) +\w", text.partition("Exit codes:")[2])
+        self.assertEqual(codes, ["0", "1", "2", "130"])
+        self.assertEqual(self.led_pi.calls, [])
 
 
 class FirstRunTest(SetUpTest):
@@ -294,12 +328,13 @@ class ChangeDuringARunTest(SetUpTest):
     def test_root_reads_the_code_as_the_person_who_owns_it(self):
         """So a folder that changes into a link during the copy gives nothing that only root may read."""
         self.set_up()
+
+        call, = [call.split() for call in self.led_pi.calls if call.startswith("setpriv ")]
+        options, copy = call[1:call.index("tar")], call[call.index("tar") + 1:]
         owner = self.repo.stat()
-        self.assertIn(
-            f"setpriv --reuid={owner.st_uid} --regid={owner.st_gid} --clear-groups"
-            " tar -cf - engine led_pi season run_leds.py requirements-led-pi.txt",
-            self.led_pi.calls,
-        )
+        for option in [f"--reuid={owner.st_uid}", f"--regid={owner.st_gid}", "--clear-groups"]:
+            self.assertIn(option, options)
+        self.assertEqual({word for word in copy if not word.startswith("-")}, set(CODE))
 
 
 class AnotherRunTest(SetUpTest):
@@ -352,6 +387,27 @@ class AnotherRunTest(SetUpTest):
 
             self.assertEqual(self.led_pi.list_files(), complete)
 
+    def test_what_reads_its_messages_is_gone(self):
+        """It ends at its first message, as after Ctrl+C."""
+        for name, internet, options in [
+            ("help", "yes", ["--help"]),
+            ("a wrong option", "yes", ["--fast"]),
+            ("before the first change", "no", []),
+            ("in the middle", "yes", []),
+        ]:
+            with self.subTest(name):
+                self.start_again()
+                self.led_pi.internet = internet
+                reader, output = os.pipe()
+                os.close(reader)
+                process = self.led_pi.start(self.repo, *options, output=output)
+                os.close(output)
+
+                self.assertEqual(self.led_pi.wait_for(process)[0], 130)
+
+                self.assertEqual(self.led_pi.opt.exists(), name == "in the middle")
+                self.assertFalse(list(self.led_pi.root.rglob("*.new*")), "It left something.")
+
     def test_two_runs_at_once(self):
         """As after a lost connection, when the first run is still busy."""
         self.set_up()
@@ -377,6 +433,13 @@ class AnotherRunTest(SetUpTest):
         self.set_up()
 
         self.assertFalse(list(self.led_pi.root.rglob("*.new*")))
+
+
+class ListOfFilesTest(unittest.TestCase):
+    def test_a_deploy_sends_what_the_script_copies(self):
+        script = (REPO / "set_up_led_pi.sh").read_text()
+        code = re.search(r"^code=\(([^)]*)\)", script, re.M)[1]
+        self.assertEqual(sorted(code.split()), sorted(CODE))
 
 
 class FixedVersionsTest(unittest.TestCase):

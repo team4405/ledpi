@@ -194,6 +194,17 @@ class GoodDeployTest(DeployTest):
 
         self.assertIn("The new version runs.", self.deploy())
 
+    def test_an_led_pi_without_internet(self):
+        self.set_up_led_pi()
+        before = self.led_pi.current
+        self.pattern.write_text(draw((9, 0, 0)))
+        self.led_pi.internet = "no"
+
+        self.assertIn("The new version runs.", self.deploy())
+
+        self.assertNotEqual(self.led_pi.current, before)
+        self.assert_runs(self.led_pi.current)
+
     def test_the_same_version_twice(self):
         self.deploy_first_version()
         running = self.led_pi.process
