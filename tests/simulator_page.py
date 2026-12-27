@@ -42,6 +42,11 @@ RED = (127, 0, 0)
 BLUE = (0, 0, 127)
 
 
+def read_color(text):
+    """Return the browser's text for a color, such as "rgb(0, 127, 0)", as three numbers."""
+    return tuple(map(int, text[4:-1].split(",")))
+
+
 class SiteHandler(SimpleHTTPRequestHandler):
     """Serves the repo as plain files, with the season from another folder."""
 
@@ -140,7 +145,7 @@ class SimulatorPageTest(unittest.TestCase):
         found = self.page.locator(".led").evaluate_all(
             "leds => leds.map(led => getComputedStyle(led).backgroundColor)"
         )
-        return [tuple(map(int, color[4:-1].split(","))) for color in found]
+        return [read_color(color) for color in found]
 
     def expect_places(self, places):
         """Check where the LEDs are, in the layout's own units.

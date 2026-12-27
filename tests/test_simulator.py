@@ -5,7 +5,9 @@ import unittest
 from playwright.sync_api import expect
 
 from engine import Engine, load_season, pattern_path
+from season_check import read_mode_list
 from season_check.only_simulator import NOT_IN_THE_SIMULATOR
+from tests.seasons import write_season
 from tests.simulator_page import (
     BLUE,
     DARK,
@@ -17,6 +19,7 @@ from tests.simulator_page import (
     REPO,
     START_TIMEOUT,
     SimulatorPageTest,
+    read_color,
 )
 
 # Long enough to go over the current limit.
@@ -113,6 +116,26 @@ class SimulatorTest(SimulatorPageTest):
 
         self.choose("The mode's pattern")
         self.expect_strip([GREEN] * 8)
+
+    def test_the_unknown_mode_is_a_name_that_no_safe_season_has(self):
+        self.page.add_init_script(
+            """
+            const send = Worker.prototype.postMessage;
+            Worker.prototype.postMessage = function (data) {
+                window.askedMode = data.request.mode;
+                send.call(this, data);
+            };
+            """
+        )
+        self.open_simulator()
+        self.choose("Unknown mode")
+        self.page.wait_for_function("window.askedMode !== 'AIMING'")
+
+        season = self.new_folder()
+        write_season(season, LAYOUT, {self.page.evaluate("window.askedMode"): PATTERN})
+        _, problems = read_mode_list(season)
+
+        self.assertIn("can't be a mode's name", "".join(problem.text for problem in problems))
 
     def test_a_built_in_pattern_hides_a_mistake_until_the_pattern_is_back(self):
         self.open_simulator()
@@ -448,8 +471,53 @@ for name in sorted(sys.stdlib_module_names - {"antigravity", "this"}):
         expect(self.message).to_be_empty(timeout=START_TIMEOUT)
         self.expect_strip([RED] * 8)
 
-    def test_a_long_wait_for_a_built_in_pattern_is_not_blamed_on_the_mode(self):
-        # Lose the first request for the section test, so its answer never comes.
+    def test_the_strip_is_dark_from_a_stop_until_the_next_frame(self):
+        self.lose_the_first_section_test()
+        self.open_simulator()
+        self.expect_strip([GREEN] * 8)
+
+        with self.subTest("no pattern was running"):
+            self.record_frames("Python stopped.")
+            self.choose("Section test")
+            section_test = [RED] * 3 + [(0, 127, 127)] * 5
+            self.expect_strip(section_test, timeout=15 + START_TIMEOUT / 1000)
+            self.assertEqual(self.recorded_frames(), [[DARK] * 8, section_test])
+
+        self.choose("The mode's pattern")
+        self.expect_strip([GREEN] * 8)
+
+        with self.subTest("a pattern was running"):
+            self.record_frames("The AIMING pattern took too long.")
+            self.edit('strip["ring"].fill(COLOR)', "while True: pass")
+            self.expect_strip([RED] * 8, timeout=15 + START_TIMEOUT / 1000)
+            self.assertEqual(self.recorded_frames(), [[DARK] * 8, [RED] * 8])
+
+    def record_frames(self, words):
+        """Record each new frame in the drawing, from the moment the message has these words."""
+        self.page.evaluate(
+            """words => {
+                window.recorder?.disconnect();
+                window.frames = [];
+                let started = false;
+                window.recorder = new MutationObserver(() => {
+                    started ||= document.querySelector("#message").textContent.includes(words);
+                    if (!started) return;
+                    const leds = [...document.querySelectorAll(".led")];
+                    const frame = leds.map((led) => getComputedStyle(led).backgroundColor);
+                    if (String(frame) !== String(window.frames.at(-1))) window.frames.push(frame);
+                });
+                window.recorder.observe(document.querySelector("main"), {
+                    attributes: true, childList: true, subtree: true,
+                });
+            }""",
+            words,
+        )
+
+    def recorded_frames(self):
+        return [list(map(read_color, frame)) for frame in self.page.evaluate("window.frames")]
+
+    def lose_the_first_section_test(self):
+        """Lose the first request for the section test, so its answer never comes."""
         self.page.add_init_script(
             """
             const send = Worker.prototype.postMessage;
@@ -459,6 +527,9 @@ for name in sorted(sys.stdlib_module_names - {"antigravity", "this"}):
             };
             """
         )
+
+    def test_a_long_wait_for_a_built_in_pattern_is_not_blamed_on_the_mode(self):
+        self.lose_the_first_section_test()
         self.open_simulator()
 
         self.choose("Section test")

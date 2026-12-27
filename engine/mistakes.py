@@ -11,8 +11,11 @@ class Mistake(ValueError):
         self.line = line  # Only needed if the code on that line wasn't running.
 
 
-def did_you_mean(name, choices):
-    """Return " Did you mean 'left'?" for the closest choice, or "" if none is close."""
+def did_you_mean(name, choices, closeness=0.6):
+    """Return " Did you mean 'left'?" for the closest choice, or "" if none is close.
+
+    closeness: how much alike the two names must be, up to 1 for the same letters.
+    """
     by_small_letters = {choice.lower(): choice for choice in choices}
-    close = get_close_matches(str(name).lower(), by_small_letters, n=1)
+    close = get_close_matches(str(name).lower(), by_small_letters, n=1, cutoff=closeness)
     return f" Did you mean {by_small_letters[close[0]]!r}?" if close else ""
