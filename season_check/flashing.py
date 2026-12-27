@@ -31,8 +31,10 @@ TURN = 0.1 * BRIGHTEST
 JUMP = 0.25 * BRIGHTEST
 
 # A color that stays the same for longer than this, in seconds, has stopped moving. So the
-# next jump is a new one, even if it goes the same way.
-PAUSE = 0.01
+# next jump is a new one, even if it goes the same way. It has to be longer than a frame on
+# the LED Pi, which takes 0.02 seconds. Else a fade in small steps would seem to stop at some
+# of them, and count as many jumps.
+PAUSE = 0.03
 
 
 def count_flashes(times, colors):
