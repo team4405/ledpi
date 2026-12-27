@@ -296,12 +296,15 @@ class SimulatorTest(SimulatorPageTest):
         self.open_page(REPO / "season")
 
         expect(self.page.get_by_role("textbox")).to_be_enabled(timeout=START_TIMEOUT)
+        for summary in self.page.locator("summary").all():
+            summary.click()  # The help has to fit too.
         width = self.page.evaluate("document.documentElement.scrollWidth")
         self.assertLessEqual(width, 320)
 
     def test_the_controls_work_with_a_keyboard(self):
         self.open_simulator()
 
+        self.page.keyboard.press("Tab")  # The help comes before the modes.
         self.page.keyboard.press("Tab")
         self.page.keyboard.press("ArrowRight")
         self.page.keyboard.press("Tab")

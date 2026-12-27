@@ -154,6 +154,8 @@ class HostedPageTest(SimulatorPageTest):
 
         self.expect_strip([GREEN] * 8)
         expect(self.kept_copy_warning).to_contain_text("Patterns may have changed since then.")
+        self.page.get_by_text("Drafts and handing in", exact=True).click()
+        expect(self.page.get_by_role("link", name="needs internet")).to_be_visible()
         self.check_keeping_and_handing_in()
 
     def test_a_host_that_does_not_help_is_the_same_as_no_network(self):

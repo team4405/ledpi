@@ -38,6 +38,32 @@
     <main>
       <h1>LED simulator</h1>
       <p>Pick a mode, change its pattern and watch the strip.</p>
+      <details>
+        <summary>Getting started</summary>
+        <p>
+          A <strong>mode</strong> is one thing that the robot is doing or needs to tell people. The
+          robot code picks one at a time. A <strong>pattern</strong> is the drawing for one mode. It
+          decides the color of every section of the strip. Students write the patterns in Python.
+        </p>
+        <p>Try a first change:</p>
+        <ol>
+          <li>Pick a mode whose pattern you haven't changed yet.</li>
+          <li>
+            In the box under <strong>Pattern</strong>, replace everything with this:
+            <pre>def draw(strip, alliance, time):
+    strip.fill((180, 0, 180))</pre>
+            The whole strip turns purple.
+          </li>
+          <li>
+            Change the three numbers. They are red, green and blue, from 0 to 255. The strip follows
+            what you type.
+          </li>
+        </ol>
+        <p>
+          Your change is only in this browser. To get the repo's pattern back, click
+          <strong>Go back to the repo's version</strong>.
+        </p>
+      </details>
       <p id="kept-copy-warning" class="warning" hidden>
         This is the copy that your browser kept. The network didn't work when you opened the page.
         Patterns may have changed since then. <a href="../../">Look for the newest version</a>
@@ -72,6 +98,31 @@
           <label><input type="radio" name="show" value="unknown"> Unknown mode</label>
           <label><input type="radio" name="show" value="section-test"> Section test</label>
         </fieldset>
+        <div>
+          <p>Use Alliance and Show to see what else the strip can show.</p>
+          <details>
+            <summary>Alliance and Show</summary>
+            <ul>
+              <li>
+                <strong>Unknown</strong> alliance: the robot doesn't know its alliance yet. The
+                alliance color is then a dim white.
+              </li>
+              <li>
+                <strong>Robot disconnected</strong>: a slow white pulse. The strip shows it until
+                the robot connects and sends a mode.
+              </li>
+              <li>
+                <strong>Unknown mode</strong>: purple and yellow blocks. The robot sent a mode that
+                isn't in the mode list.
+              </li>
+              <li>
+                <strong>Section test</strong>: each section of the strip in its own color, to check
+                the real strip.
+              </li>
+            </ul>
+            <p>The last three are <strong>built-in patterns</strong>, so you don't write them.</p>
+          </details>
+        </div>
       </div>
 
       <div class="columns">
@@ -81,6 +132,36 @@
           <p id="limit-message" class="warning" role="status"></p>
           <div class="robot"><div id="strip"></div></div>
           <p id="brightness-note"></p>
+          <p>The limits on current and flashing keep people and hardware safe.</p>
+          <details>
+            <summary>Current and flashing</summary>
+            <p>
+              The <strong>estimated current</strong> is about how much current the strip uses, in
+              amps (A). More lit LEDs and brighter colors use more. The limit is 2 A. If a pattern
+              needs more, the whole strip is dimmed, here and on the robot. To use less, light fewer
+              LEDs or use darker colors.
+            </p>
+            <p>
+              No LED may <strong>flash</strong> more than 5 times in one second. One flash is two
+              clear changes, such as on and off again. The simulator doesn't look for fast flashing,
+              but the <strong>check</strong> does. It runs when you hand in a pattern.
+            </p>
+            <p>
+              You can run it sooner, in a copy of the repo. It reads the files there, and not your
+              draft. So put your pattern there first:
+            </p>
+            <ol>
+              <li>
+                Click <strong>Download</strong>. If your browser added something like (1) to the
+                file's name, change the name back. Put the file in <code>season/patterns/</code>, in
+                place of the old one with the same name.
+              </li>
+              <li>
+                Open a terminal in the repo's folder. On Windows, type <code>py check.py</code>. On
+                a Mac, type <code>python3 check.py</code>.
+              </li>
+            </ol>
+          </details>
         </section>
 
         <section aria-labelledby="pattern-title">
@@ -96,6 +177,46 @@
             <a id="github" target="_blank" rel="noopener"></a>
             <button type="button" id="reset" disabled>Go back to the repo's version</button>
           </div>
+          <p>Your team gets your pattern only after you hand it in.</p>
+          <details>
+            <summary>Drafts and handing in</summary>
+            <p>
+              A <strong>draft</strong> is your own version of a pattern. It stays in this browser,
+              on this computer, until the repo has the same text or you delete it. The
+              <strong>repo</strong> is where your team keeps its code. A private window doesn't keep
+              drafts.
+            </p>
+            <ul>
+              <li>
+                <strong>Download</strong> saves the pattern as a file on this computer. It doesn't
+                hand it in.
+              </li>
+              <li>
+                <strong>Go back to the repo's version</strong> deletes your draft and shows the
+                pattern from the repo. It asks you first.
+              </li>
+            </ul>
+            <p>To hand in a pattern, you need internet and a GitHub account:</p>
+            <ol>
+              <li>Copy your whole pattern.</li>
+              <li>Under the pattern, click the link that opens its file on GitHub.</li>
+              <li>Sign in, and click the pencil button above the file.</li>
+              <li>Replace everything in the file with your pattern.</li>
+              <li>
+                Click <strong>Commit changes...</strong> and write what you changed. Everyone on the
+                internet can read it, so don't write names or your team's plans.
+              </li>
+              <li>
+                If it asks where to commit, pick the new branch. Then click
+                <strong>Propose changes</strong>.
+              </li>
+              <li>Create a pull request. A student lead or a mentor looks at it.</li>
+            </ol>
+            <p>
+              <a id="guide" target="_blank" rel="noopener">Your first pattern (needs internet, new
+              tab)</a> has every step.
+            </p>
+          </details>
         </section>
       </div>
       <p id="offline-note" role="status"></p>

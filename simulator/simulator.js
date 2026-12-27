@@ -5,6 +5,7 @@ import { startEditor } from "./editor.js";
 import { ON_LAPTOP, followFiles } from "./laptop.js";
 import { IS_KEPT_COPY, keepForOffline } from "./offline.js";
 import { startPython } from "./python.js";
+import { pageOnGitHub } from "./repo.js";
 import { drawStrip } from "./strip.js";
 
 // What each choice under "Show" changes in the request. Without a source, the
@@ -165,6 +166,9 @@ async function run() {
   document.querySelector("#kept-copy-note").remove();
   await showFrames(python, patternEditor.read, strip);
 }
+
+// The help has to work even if Python can't start.
+document.querySelector("#guide").href = `${pageOnGitHub("docs/first-pattern.md")}#hand-it-in`;
 
 try {
   await run();
