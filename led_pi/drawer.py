@@ -249,8 +249,9 @@ class Drawer:
         return (
             self._asked is not None
             and isinstance(answer, dict)
-            and isinstance(answer.get("error"), str | None)
-            and is_inside_limits(answer.get("colors"), self._leds)
+            and answer.keys() >= {"colors", "error"}
+            and isinstance(answer["error"], str | None)
+            and is_inside_limits(answer["colors"], self._leds)
         )
 
     def _check_if_slow(self, seconds):
