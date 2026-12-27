@@ -1,5 +1,6 @@
 """Opens the simulator in a real browser, and helps a test use it as a student would."""
 
+import re
 import tempfile
 import threading
 import time
@@ -146,6 +147,16 @@ class SimulatorPageTest(unittest.TestCase):
             "leds => leds.map(led => getComputedStyle(led).backgroundColor)"
         )
         return [read_color(color) for color in found]
+
+    def expect_logo(self):
+        """Wait for the logo in the header. Without its file, the drawing in it has no size."""
+        logo = self.page.get_by_role("banner").get_by_role("img", name=re.compile("."))
+        expect(logo).to_be_visible()  # It has a name, but another team has another one.
+        self.page.wait_for_function(
+            "logo => logo.querySelector('use').getBBox().width > 0",
+            arg=logo.element_handle(),
+            timeout=5000,
+        )
 
     def expect_places(self, places):
         """Check where the LEDs are, in the layout's own units.

@@ -22,7 +22,7 @@ from tests.simulator_page import (
 
 
 # How the names of the page's files end. The page itself ends in a slash.
-ALL_FILES = (".css", ".js", ".mjs", ".py", ".wasm", ".zip", ".json")
+ALL_FILES = (".css", ".js", ".mjs", ".py", ".wasm", ".zip", ".json", ".svg")
 
 # The real host's own rules.
 REDIRECTS = tomllib.loads((REPO / "netlify.toml").read_text(encoding="utf-8"))["redirects"]
@@ -153,6 +153,7 @@ class HostedPageTest(SimulatorPageTest):
         self.reopen_simulator()
 
         self.expect_strip([GREEN] * 8)
+        self.expect_logo()
         expect(self.kept_copy_warning).to_contain_text("Patterns may have changed since then.")
         self.page.get_by_text("Drafts and handing in", exact=True).click()
         expect(self.page.get_by_role("link", name="needs internet")).to_be_visible()

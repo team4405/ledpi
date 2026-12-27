@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>LED simulator</title>
-    <link rel="icon" href="data:,">
+    <link rel="icon" href="branding/icon.svg">
     <!-- This has to work if no other file arrives. So it is here, and before the stylesheet,
       because a script after that would wait for it. -->
     <script>
@@ -35,8 +35,18 @@
     "></script>
   </head>
   <body>
+    <header>
+      <div>
+        <!-- The size is here, so that the logo stays small if the stylesheet fails. -->
+        <svg role="img" aria-label="The Atoms Family" width="40" height="40"
+          viewBox="0 0 1566 1566">
+          <use href="branding/logo.svg#logo"></use>
+        </svg>
+        <h1>LED simulator</h1>
+        <p>Team 4405</p>
+      </div>
+    </header>
     <main>
-      <h1>LED simulator</h1>
       <p>Pick a mode, change its pattern and watch the strip.</p>
       <details>
         <summary>Getting started</summary>

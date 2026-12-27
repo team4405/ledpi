@@ -367,3 +367,9 @@ In a new terminal, run the `activate` line again first. The same tests run on ev
 ## License
 
 [MIT](LICENSE). The Python runtime in `simulator/vendor/pyodide/` has [its own licenses](simulator/vendor/pyodide/README.md#licenses).
+
+The name and the logo of our team aren't part of the MIT license. Are you from another team? Then put your own in these places before you use the simulator:
+
+- **Logo:** `logo.svg` and `icon.svg` in `simulator/branding/`. In `logo.svg`, keep `id="logo"` on the part that has the drawing.
+- **Names:** the `<header>` in `simulator/index.html`. The drawing's size, `viewBox`, is there too.
+- **Colors:** the first lines of `simulator/simulator.css`. A test fails if one is hard to see.
