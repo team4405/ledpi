@@ -1,4 +1,8 @@
-"""What a pattern draws on: a strip made of named sections."""
+"""What a pattern draws on: a strip made of named sections.
+
+README.md and the glossary in simulator/index.html list the helpers. If you add, remove or
+change one, a test fails until you change it in both places.
+"""
 
 from colorsys import hsv_to_rgb
 from math import cos, floor, isfinite, pi

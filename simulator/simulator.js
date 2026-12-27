@@ -5,6 +5,7 @@ import { startEditor } from "./editor.js";
 import { ON_LAPTOP, followFiles } from "./laptop.js";
 import { IS_KEPT_COPY, keepForOffline } from "./offline.js";
 import { startPython } from "./python.js";
+import { pageOnGitHub } from "./repo.js";
 import { drawStrip } from "./strip.js";
 
 // What each choice under "Show" changes in the request. Without a source, the
@@ -85,6 +86,49 @@ function buildModes(patterns) {
   });
 }
 
+/** Show the glossary's example for one section, with the name of this season's first section. */
+function showSectionExample([{ name }]) {
+  const example = document.querySelector("#section-example");
+  // JSON adds the quotes, and Python reads them the same way, even if the name has one in it.
+  example.querySelector("span").textContent = JSON.stringify(name);
+  example.hidden = false;
+  document.querySelector("#section-example-note").remove();
+}
+
+/** Give each example in the glossary a button that copies it, with its first spaces. */
+function addCopyButtons() {
+  if (!navigator.clipboard) return;
+  let status; // The message of the last row that was clicked. Only this one says something.
+  let clicks = 0;
+  for (const example of document.querySelectorAll(".glossary pre")) {
+    const name = example.closest("details").querySelector("summary > :first-child").textContent;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Copy";
+    button.setAttribute("aria-label", `Copy the ${name} example`);
+    const ownStatus = document.createElement("span");
+    ownStatus.setAttribute("role", "status");
+
+    button.addEventListener("click", async () => {
+      const click = ++clicks;
+      if (status) status.textContent = "";
+      status = ownStatus;
+      let words = "Copied.";
+      try {
+        await navigator.clipboard.writeText(example.textContent);
+      } catch {
+        words = "That didn't work. Select the whole example and copy it by hand.";
+      }
+      if (click === clicks) ownStatus.textContent = words;
+    });
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    actions.append(button, ownStatus);
+    example.after(actions);
+  }
+}
+
 const chosen = (group) => group.querySelector("input:checked").value;
 
 const nextFrame = () => new Promise(requestAnimationFrame);
@@ -150,6 +194,7 @@ async function run() {
   const { patterns, layout, limits, files } = python.setup;
   const strip = buildStrip(layout, limits);
   buildModes(patterns);
+  showSectionExample(layout);
   const patternEditor = startEditor(patterns, modes);
   if (ON_LAPTOP) {
     followFiles(patterns.map(({ path }) => path), patternEditor.setRepoVersion).catch(() => {
@@ -165,6 +210,10 @@ async function run() {
   document.querySelector("#kept-copy-note").remove();
   await showFrames(python, patternEditor.read, strip);
 }
+
+// The help has to work even if Python can't start.
+addCopyButtons();
+document.querySelector("#guide").href = `${pageOnGitHub("docs/first-pattern.md")}#hand-it-in`;
 
 try {
   await run();
