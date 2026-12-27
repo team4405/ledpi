@@ -99,6 +99,7 @@ function showSectionExample([{ name }]) {
 function addCopyButtons() {
   if (!navigator.clipboard) return;
   let status; // The message of the last row that was clicked. Only this one says something.
+  let clicks = 0;
   for (const example of document.querySelectorAll(".glossary pre")) {
     const name = example.closest("details").querySelector("summary > :first-child").textContent;
     const button = document.createElement("button");
@@ -109,6 +110,7 @@ function addCopyButtons() {
     ownStatus.setAttribute("role", "status");
 
     button.addEventListener("click", async () => {
+      const click = ++clicks;
       if (status) status.textContent = "";
       status = ownStatus;
       let words = "Copied.";
@@ -117,7 +119,7 @@ function addCopyButtons() {
       } catch {
         words = "That didn't work. Select the whole example and copy it by hand.";
       }
-      if (status === ownStatus) ownStatus.textContent = words;
+      if (click === clicks) ownStatus.textContent = words;
     });
 
     const actions = document.createElement("div");

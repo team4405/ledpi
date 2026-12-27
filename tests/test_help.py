@@ -133,7 +133,7 @@ class HelpTest(SimulatorPageTest):
         reset = self.page.get_by_role("button", name="Go back to the repo's version")
         self.open_and_close_all()
         expect(reset).to_be_disabled()  # There is still no draft.
-        self.edit("fill(COLOR)\n    strip", "fill((time * 50 % 256, 0, 0))\n    strip")
+        self.edit("fill(COLOR)\n    strip", "fill((time * 50 % 255, 0, 0))\n    strip")
         draft = self.editor.input_value()
         self.wait_until_the_strip_moves()
 
@@ -174,15 +174,16 @@ class HelpTest(SimulatorPageTest):
         self.assertEqual([control.bounding_box() for control in controls.all()], before)
 
     def test_the_first_change_in_the_help_works(self):
-        self.open_simulator(layout=LONG_LAYOUT)  # As long as the starter's own strip.
+        # Longer than the starter's own strip, because a season can have more LEDs.
+        self.open_simulator(layout=[LONG_LAYOUT[0], {**LONG_LAYOUT[1], "leds": 164}])
         first_change = self.open_help("Getting started").locator("pre")
         self.editor.fill("")
         expect(self.message).to_contain_text("mistake", timeout=5000)
 
         self.editor.fill(first_change.inner_text())
 
-        purple = (90, 0, 90)
-        self.expect_strip([purple] * 126)
+        purple = (60, 0, 60)
+        self.expect_strip([purple] * 180)
         expect(self.message).to_be_empty()
         expect(self.limit_message).to_be_empty()
 
@@ -194,7 +195,9 @@ class HelpTest(SimulatorPageTest):
         self.assertIn(f"The limit is {MAX_AMPS} A.", words)
         self.assertIn(f"more than {MAX_FLASHES_PER_SECOND} times in one second", words)
         # No other number, because nothing would notice if that one gets old.
-        words = words.replace("something like (1) to the file's name", "")  # Not a limit.
+        for other in ["something like (1) to the file's name", "You need Python 3.10 or newer."]:
+            self.assertIn(other, words)
+            words = words.replace(other, "")  # Not a limit.
         numbers = re.findall(r"(?<!python)\d[\d.]*\b", words)
         self.assertEqual(numbers, [str(MAX_AMPS), str(MAX_FLASHES_PER_SECOND)])
 

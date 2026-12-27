@@ -10,15 +10,16 @@ from engine.strip import Section, Strip
 from season_check import check_season
 from season_check.java_file import JAVA_FILE
 from tests.seasons import write_season
-from tests.simulator_page import REPO, START_TIMEOUT, SimulatorPageTest
+from tests.simulator_page import BLUE, GREEN, REPO, START_TIMEOUT, SimulatorPageTest
 
 # The rows that aren't about a helper.
 OTHER_ROWS = {"strip", "alliance", "time", "Colors"}
 
-# As long as the starter's own strip. A name with quotes is hard to write in an example.
+# Longer than the starter's own strip, so that the examples also stay inside the current limit
+# in a season with more LEDs. A name with quotes is hard to write in an example.
 LAYOUT = [
     {"name": "the driver's \"left\" side", "leds": 16, "center": (50, 65), "radius": 12},
-    {"name": "side", "leds": 110, "start": (0, 0), "end": (0, 100)},
+    {"name": "side", "leds": 164, "start": (0, 0), "end": (0, 100)},
 ]
 
 # An example goes on a new line at the end of this one.
@@ -29,14 +30,13 @@ def draw(strip, alliance, time):
 """
 
 
-def find_helpers():
+def find_helpers(drawable):
     """Return each helper of the strip or a section, with its options and their normal values."""
-    helpers = {}
-    for drawable in (Strip, Section):
-        for name, helper in getmembers(drawable, callable):
-            if not name.startswith("_"):
-                helpers[name] = list(map(str, signature(helper).parameters.values()))[1:]
-    return helpers
+    return {
+        name: list(map(str, signature(helper).parameters.values()))[1:]
+        for name, helper in getmembers(drawable, callable)
+        if not name.startswith("_")
+    }
 
 
 # Takes the place of the computer's own clipboard, which the tests must not need or change.
@@ -44,6 +44,14 @@ CLIPBOARD = """
 Object.defineProperty(navigator, "clipboard", {
     value: { writeText: async (text) => { window.copied = text; } },
     configurable: true,
+});
+"""
+
+# Each copy waits until the test ends it.
+SLOW_CLIPBOARD = """
+window.copies = [];
+navigator.clipboard.writeText = () => new Promise((finish, fail) => {
+    copies.push({ finish, fail });
 });
 """
 
@@ -69,7 +77,7 @@ class GlossaryTest(SimulatorPageTest):
     def paste_example(self, row):
         """Copy this row's example with its button, and paste it at the end of the pattern."""
         self.editor.fill(PATTERN)
-        self.expect_strip([DARK_BLUE] * 126)
+        self.expect_strip([DARK_BLUE] * 180)
         row.locator("summary").click()
         row.get_by_role("button").click(timeout=5000)
         example = self.expect_copied(row)
@@ -87,7 +95,9 @@ class GlossaryTest(SimulatorPageTest):
             if name not in OTHER_ROWS
         }
 
-        self.assertEqual(found, find_helpers())
+        for drawable in (Strip, Section):
+            with self.subTest(drawable=drawable.__name__):
+                self.assertEqual(found, find_helpers(drawable))
 
     def test_the_table_in_the_readme_has_every_helper_with_its_options_and_normal_values(self):
         readme = (REPO / "README.md").read_text(encoding="utf-8")
@@ -95,10 +105,10 @@ class GlossaryTest(SimulatorPageTest):
 
         found = re.findall(r"^\| `(\w+)\((.*?)\)` \|", table, re.MULTILINE)
 
-        self.assertEqual(
-            {name: options.split(", ") for name, options in found},
-            find_helpers(),
-        )
+        found = {name: options.split(", ") for name, options in found}
+        for drawable in (Strip, Section):
+            with self.subTest(drawable=drawable.__name__):
+                self.assertEqual(found, find_helpers(drawable))
 
     def test_every_example_works_when_it_is_copied_into_a_pattern(self):
         self.open_simulator(PATTERN, LAYOUT)
@@ -179,14 +189,7 @@ class GlossaryTest(SimulatorPageTest):
         expect(row.get_by_role("status")).to_contain_text("copy it by hand", timeout=5000)
 
     def test_a_slow_copy_says_nothing_after_a_click_in_another_row(self):
-        self.context.add_init_script(
-            """
-            window.copies = [];
-            navigator.clipboard.writeText = () => new Promise((finish, fail) => {
-                copies.push({ finish, fail });
-            });
-            """
-        )
+        self.context.add_init_script(SLOW_CLIPBOARD)
         for end in ["finish", "fail"]:
             with self.subTest(slow_copy=end):
                 self.open_simulator()
@@ -195,17 +198,33 @@ class GlossaryTest(SimulatorPageTest):
                     row.locator("summary").click()
                     row.get_by_role("button").click(timeout=5000)
 
-                self.page.evaluate(  # The page has handled both when the timer ends.
-                    """async (end) => {
-                        copies[1].finish();
-                        copies[0][end]();
-                        await new Promise((done) => setTimeout(done));
-                    }""",
-                    end,
-                )
+                self.end_the_last_copy_first(end)
 
                 expect(last.get_by_role("status")).to_have_text("Copied.")
                 expect(slow.get_by_role("status")).to_be_empty()
+
+    def test_the_last_click_in_a_row_decides_what_it_says(self):
+        self.context.add_init_script(SLOW_CLIPBOARD)
+        self.open_simulator()
+        row = self.rows()["fill"]
+        row.locator("summary").click()
+        for _ in range(2):
+            row.get_by_role("button").click(timeout=5000)
+
+        self.end_the_last_copy_first("fail")
+
+        expect(row.get_by_role("status")).to_have_text("Copied.")
+
+    def end_the_last_copy_first(self, end):
+        """End two slow copies: the second one works, and then the first one ends in this way."""
+        self.page.evaluate(  # The page has handled both when the timer ends.
+            """async (end) => {
+                copies[1].finish();
+                copies[0][end]();
+                await new Promise((done) => setTimeout(done));
+            }""",
+            end,
+        )
 
     def test_there_is_no_button_if_the_browser_cannot_copy(self):
         self.context.add_init_script(
@@ -238,7 +257,8 @@ class GlossaryTest(SimulatorPageTest):
         self.context.unroute("**/engine/engine.py")
         self.open_simulator(PATTERN, LAYOUT)
         row = self.rows()["strip"]
-        row.locator("summary").click()
+        self.paste_example(row)
+        self.expect_strip([GREEN] * 16 + [BLUE] * 164)
         expect(row.get_by_text("shows when the simulator has started")).to_be_hidden()
         name = r'''"the driver's \"left\" side"'''
         expect(row.locator("pre")).to_contain_text(f"strip[{name}].fill(")

@@ -47,11 +47,15 @@
         </p>
         <p>Try a first change:</p>
         <ol>
+          <li>
+            Under <strong>Show</strong>, make sure that <strong>The mode's pattern</strong> is
+            picked.
+          </li>
           <li>Pick a mode whose pattern you haven't changed yet.</li>
           <li>
             In the box under <strong>Pattern</strong>, replace everything with this:
             <pre>def draw(strip, alliance, time):
-    strip.fill((180, 0, 180))</pre>
+    strip.fill((120, 0, 120))</pre>
             The whole strip turns purple.
           </li>
           <li>
@@ -147,8 +151,8 @@
               but the <strong>check</strong> does. It runs when you hand in a pattern.
             </p>
             <p>
-              You can run it sooner, in a copy of the repo. It reads the files there, and not your
-              draft. So put your pattern there first:
+              You can run it sooner, in a copy of the repo. You need Python 3.10 or newer. The check
+              reads the files there, and not your draft. So put your pattern there first:
             </p>
             <ol>
               <li>
@@ -183,7 +187,8 @@
             <p>
               Each row has an example to copy. Start a new, empty line at the end of
               <code>draw</code>, and paste the example there. Don't add spaces, because the example
-              already has them.
+              already starts with four. If your own lines in <code>draw</code> start with more or
+              fewer, move the example's lines to match.
             </p>
             <details>
               <summary><code>fill</code>: gives every LED the same color</summary>
@@ -191,7 +196,7 @@
                 <li><code>color</code>: three numbers, or <code>alliance.color</code>.</li>
               </ul>
               <p>This makes the whole strip blue-green:</p>
-              <pre>    strip.fill((0, 180, 180))</pre>
+              <pre>    strip.fill((0, 120, 120))</pre>
             </details>
             <details>
               <summary><code>chase</code>: moves groups of lit LEDs along</summary>
@@ -200,7 +205,7 @@
                 <li><code>time</code>: write <code>time</code> here, so that it moves.</li>
                 <li>
                   <code>speed=8</code>: how many LEDs it moves in one second. A number below 0 moves
-                  it the other way.
+                  it the other way. A very fast chase can break the limit on flashing.
                 </li>
                 <li><code>length=4</code>: how many LEDs are lit in each group.</li>
                 <li><code>gap=4</code>: how many LEDs are dark between two groups.</li>
@@ -293,7 +298,7 @@
                 <code>(0, 0, 0)</code> is off. The three numbers need their own brackets.
               </p>
               <p>You can give a color a name:</p>
-              <pre>    orange = (255, 90, 0)
+              <pre>    orange = (190, 65, 0)
     strip.fill(orange)</pre>
             </details>
           </section>
@@ -306,7 +311,7 @@
               A <strong>draft</strong> is your own version of a pattern. It stays in this browser,
               on this computer, until the repo has the same text or you delete it. The
               <strong>repo</strong> is where your team keeps its code. A private window doesn't keep
-              drafts.
+              drafts, and clearing your browsing data deletes them.
             </p>
             <ul>
               <li>
@@ -322,7 +327,11 @@
             <ol>
               <li>Copy your whole pattern.</li>
               <li>Under the pattern, click the link that opens its file on GitHub.</li>
-              <li>Sign in, and click the pencil button above the file.</li>
+              <li>
+                Sign in, and click the pencil button above the file. If GitHub says that you need a
+                fork, click <strong>Fork this repository</strong>. A fork is your own copy of the
+                repo.
+              </li>
               <li>Replace everything in the file with your pattern.</li>
               <li>
                 Click <strong>Commit changes...</strong> and write what you changed. Everyone on the

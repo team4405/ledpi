@@ -363,7 +363,7 @@ for name in sorted(sys.stdlib_module_names - {"antigravity", "this"}):
     def test_a_pattern_can_move(self):
         self.open_simulator()
 
-        self.edit('strip["ring"].fill(COLOR)', 'strip["ring"].fill((time * 50 % 256, 0, 0))')
+        self.edit('strip["ring"].fill(COLOR)', 'strip["ring"].fill((time * 50 % 255, 0, 0))')
 
         self.page.wait_for_function(
             """() => {
