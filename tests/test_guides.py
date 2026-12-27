@@ -384,8 +384,7 @@ class SimulatorSiteTest(unittest.TestCase):
         site = REPO / settings["build"]["publish"]
         self.assertTrue((site / "engine" / "engine.py").exists())  # The page needs these too.
         self.assertTrue((site / "season" / "modes.py").exists())
-        (redirect,) = settings["redirects"]
-        self.assertEqual(redirect["from"], "/")
+        (redirect,) = [rule for rule in settings["redirects"] if rule["from"] == "/"]
         # Any other status shows the page at the front address, where it can't find its files.
         self.assertIn(redirect["status"], [301, 302])
         self.assertTrue((site / redirect["to"].strip("/") / "index.html").exists())

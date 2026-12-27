@@ -5,7 +5,30 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>LED simulator</title>
     <link rel="icon" href="data:,">
-    <link rel="stylesheet" href="simulator.css">
+    <!-- This has to work if no other file arrives. So it is here, and before the stylesheet,
+      because a script after that would wait for it. -->
+    <script>
+      // True once the stylesheet has loaded, or false once it failed.
+      window.stylesLoaded = new Promise((resolve) => { window.stylesDone = resolve; });
+
+      // A file can hang: it doesn't arrive, and it doesn't fail. Then offer the kept copy, if
+      // this browser has one. A normal start takes a few seconds, and more on a slow computer.
+      setTimeout(async () => {
+        // The copy has its own address, which only the service worker can open.
+        const registration = await navigator.serviceWorker?.getRegistration();
+        const kept = registration?.active && (await caches.match("./", { ignoreVary: true }));
+        const note = document.querySelector("#kept-copy-note");
+        if (!kept || !note) return; // The simulator takes the note away when it starts.
+
+        // The browser draws nothing until the stylesheet arrives. It doesn't wait for one
+        // that a script adds, so put the same one there again.
+        const styles = document.querySelector("link[rel=stylesheet]");
+        if (!styles.sheet) styles.replaceWith(styles.cloneNode());
+        note.hidden = false;
+      }, 20_000);
+    </script>
+    <link rel="stylesheet" href="simulator.css"
+      onload="stylesDone(true)" onerror="stylesDone(false)">
     <script type="module" src="simulator.js" onerror="
       document.querySelector('#message-text').textContent =
         'Part of the page didn\'t load. Reload it to try again.';
@@ -23,6 +46,12 @@
       <div id="message" role="status">
         <p id="message-text">Starting Python. This can take a few seconds.</p>
         <pre id="message-details" hidden></pre>
+      </div>
+      <div role="status">
+        <p id="kept-copy-note" class="warning" hidden>
+          If the page doesn't start, you can
+          <a href="kept/simulator/">open the copy that your browser kept</a>.
+        </p>
       </div>
       <noscript><p>The simulator needs JavaScript. Turn it on and reload the page.</p></noscript>
 

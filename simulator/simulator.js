@@ -143,6 +143,9 @@ async function showFrames(python, readEditor, { paint, showCurrent }) {
 }
 
 async function run() {
+  // Without its styles, the page would look broken, and it could keep a copy that isn't one
+  // version. The browser itself starts this script even if they failed.
+  if (!(await window.stylesLoaded)) throw new Error("simulator.css could not be loaded.");
   const python = await startPython();
   const { patterns, layout, limits, files } = python.setup;
   const strip = buildStrip(layout, limits);
@@ -159,6 +162,7 @@ async function run() {
     });
   }
   showMessage("");
+  document.querySelector("#kept-copy-note").remove();
   await showFrames(python, patternEditor.read, strip);
 }
 

@@ -1,11 +1,16 @@
 """Tests for the page from a public host, when the network is off or the host has changed."""
 
+import threading
+import tomllib
 import unittest
+import urllib.request
 
 from playwright.sync_api import expect
 
+from tests.seasons import write_season
 from tests.simulator_page import (
     GREEN,
+    LAYOUT,
     OTHER_PATTERN,
     PATTERN,
     RED,
@@ -14,6 +19,22 @@ from tests.simulator_page import (
     SimulatorPageTest,
     SiteHandler,
 )
+
+
+# How the names of the page's files end. The page itself ends in a slash.
+ALL_FILES = (".css", ".js", ".mjs", ".py", ".wasm", ".zip", ".json")
+
+# The real host's own rules.
+REDIRECTS = tomllib.loads((REPO / "netlify.toml").read_text(encoding="utf-8"))["redirects"]
+
+
+def find_redirect(address):
+    """Return the first rule for this address, or None. A * at the end stands for anything."""
+    for rule in REDIRECTS:
+        start, star, _ = rule["from"].partition("*")
+        if address == start or (star and address.startswith(start)):
+            return rule
+    return None
 
 
 class HostHandler(SiteHandler):
@@ -26,12 +47,20 @@ class HostHandler(SiteHandler):
 
     def do_GET(self):
         problem = getattr(self.server, "problem", None)
+        redirect = find_redirect(self.path)
         if problem == "busy":
             self.send_error(503)
+        elif redirect:
+            self.send_response(redirect["status"])
+            self.send_header("Location", redirect["to"])
+            self.end_headers()
         elif problem == "only the first file" and self.path != "/simulator/":
             pass  # Without an answer, the browser sees that the connection is gone.
         else:
-            super().do_GET()
+            if self.path.endswith(getattr(self.server, "hanging", ())):
+                self.server.go_on.wait()
+            if not self.path.endswith(getattr(self.server, "failing", ())):
+                super().do_GET()
 
 
 class LongCacheHandler(HostHandler):
@@ -50,6 +79,10 @@ class HostedPageTest(SimulatorPageTest):
         super().use_page(page)
         self.offline_note = page.get_by_role("status").and_(page.locator("#offline-note"))
         self.kept_copy_warning = page.get_by_text("This is the copy that your browser kept.")
+        # Screen readers read it when it shows, because it is in a status.
+        self.kept_copy_link = page.get_by_role("status").get_by_role(
+            "link", name="open the copy that your browser kept"
+        )
 
     def wait_until_kept(self):
         """Wait until the page says that it works without internet."""
@@ -82,6 +115,27 @@ class HostedPageTest(SimulatorPageTest):
         )
         self.reopen_simulator()
         return lambda: self.page.evaluate("goOn()")
+
+    def let_files_hang(self, *endings):
+        """Let these files neither arrive nor fail from now on. Return a way to go on."""
+        self.server.go_on = threading.Event()
+        self.server.hanging = endings
+        return self.server.go_on.set
+
+    def reload_without_service_worker(self):
+        """Reload the page as with Ctrl+Shift+R. Don't wait until it has loaded."""
+        with self.page.expect_event("framenavigated"):
+            self.context.new_cdp_session(self.page).send("Page.reload", {"ignoreCache": True})
+
+    def python_starts(self):
+        """The requests for the file that starts Python."""
+        return [url for url in self.requests if url.endswith("/worker.js")]
+
+    def let_time_pass(self, seconds):
+        """Make the waiting page's clock jump ahead."""
+        expect(self.message).to_contain_text("Starting Python.")
+        self.page.clock.fast_forward(1000 * seconds)
+        self.page.wait_for_timeout(500)  # Real time, for what the page does then.
 
     def make_python_stuck(self):
         """Give the pattern an endless loop, so that Python has to load again. Then fix it."""
@@ -252,6 +306,185 @@ class HostedPageTest(SimulatorPageTest):
         self.page.reload()
         self.wait_until_ready()
         expect(self.kept_copy_warning).to_be_visible()
+
+    def test_a_page_whose_files_never_arrive_has_a_link_to_the_kept_copy(self):
+        self.open_simulator()
+        self.wait_until_kept()
+        self.let_files_hang(*ALL_FILES)
+        self.page.clock.install()
+        for name, reload in [
+            ("normal", lambda: self.page.reload(wait_until="commit")),
+            ("without the service worker", self.reload_without_service_worker),
+        ]:
+            with self.subTest(reload=name):
+                reload()
+                self.let_time_pass(15)  # A slow start on a slow computer.
+                expect(self.kept_copy_link).to_be_hidden()
+                self.let_time_pass(15)
+
+                # A click needs a page that is drawn, and not only loaded.
+                self.kept_copy_link.click(timeout=5000)
+
+                self.wait_until_ready()
+                self.expect_strip([GREEN] * 8)
+                expect(self.kept_copy_warning).to_be_visible()
+
+    def test_the_link_to_the_kept_copy_goes_away_when_the_files_arrive(self):
+        self.open_simulator()
+        self.wait_until_kept()
+        go_on = self.let_files_hang(*ALL_FILES)
+        self.page.clock.install()
+        self.page.reload(wait_until="commit")
+        self.let_time_pass(30)
+        expect(self.kept_copy_link).to_be_visible()
+
+        go_on()
+
+        self.wait_until_ready()
+        self.expect_strip([GREEN] * 8)
+        expect(self.kept_copy_link).to_be_hidden()
+
+    def test_the_page_never_starts_without_its_styles(self):
+        # If it did, it would keep the other files of this version, next to old styles.
+        self.open_simulator()
+        self.wait_until_kept()
+        go_on = self.let_files_hang(".css")
+        self.page.clock.install()
+        self.requests.clear()
+        self.page.reload(wait_until="commit")
+        self.let_time_pass(30)
+        expect(self.kept_copy_link).to_be_visible()
+        self.page.wait_for_timeout(2000)
+        self.assertEqual(self.python_starts(), [])
+
+        go_on()
+
+        self.wait_until_ready()
+        expect(self.kept_copy_link).to_be_hidden()
+
+    def test_a_page_whose_styles_fail_does_not_start_or_keep_anything(self):
+        self.open_simulator()
+        self.wait_until_kept()
+        self.pattern_file.write_text(OTHER_PATTERN, encoding="utf-8")
+        self.server.failing = (".css",)
+        self.requests.clear()
+        for name, hangs in [("at once", False), ("after the link shows", True)]:
+            with self.subTest(fails=name):
+                self.use_page(self.context.new_page())
+                # Show the link soon. A pretend clock would also hide which files the page loaded.
+                self.page.add_init_script(
+                    """
+                    const wait = window.setTimeout;
+                    window.setTimeout = (call, time) => wait(call, time > 10_000 ? 500 : time);
+                    """
+                )
+                fail = self.let_files_hang(*[".css"] if hangs else [])
+                self.page.goto(self.site + "simulator/", wait_until="commit")
+                expect(self.kept_copy_link).to_be_visible()
+                fail()
+
+                expect(self.message).to_contain_text(
+                    "Reload the page to try again.", timeout=START_TIMEOUT
+                )
+                self.assertEqual(self.python_starts(), [])
+                expect(self.kept_copy_link).to_be_visible()
+        self.turn_network_off()
+
+        self.reopen_simulator()
+
+        expect(self.editor).to_have_value(PATTERN)  # Still the old copy.
+        self.expect_strip([GREEN] * 8)
+
+    def test_a_page_that_started_never_shows_the_link_to_the_kept_copy(self):
+        self.open_simulator()
+        self.wait_until_kept()
+        self.page.clock.install()
+        self.page.reload()
+        self.wait_until_ready()
+
+        self.page.clock.fast_forward(60_000)
+        self.page.wait_for_timeout(500)
+
+        expect(self.kept_copy_link).to_be_hidden()
+
+    def test_only_a_browser_that_can_open_the_kept_copy_has_the_link(self):
+        self.page.clock.install()
+        # The page waits for Python, which never starts.
+        self.context.add_init_script("window.Worker = class { postMessage() {} };")
+        folder = self.new_folder()
+        write_season(folder, LAYOUT, {"AIMING": PATTERN})
+        for name, host in [("first visit", self.host), ("laptop", "127.0.0.1")]:
+            with self.subTest(page=name):
+                self.host = host
+                self.open_page(folder)
+                self.let_time_pass(60)
+                expect(self.kept_copy_link).to_be_hidden()
+
+    def test_the_kept_copy_has_no_link_to_itself(self):
+        self.open_simulator()
+        self.wait_until_kept()
+        self.page.clock.install()
+        self.page.add_init_script("window.Worker = class { postMessage() {} };")
+
+        self.page.goto(self.site + "simulator/kept/simulator/")
+        self.let_time_pass(60)
+
+        expect(self.kept_copy_warning).to_be_visible()
+        expect(self.kept_copy_link).to_be_hidden()
+
+    def test_half_of_a_kept_copy_has_no_link(self):
+        for missing, remove in [
+            ("files", "caches.delete('simulator')"),
+            (
+                "service worker",
+                "navigator.serviceWorker.getRegistration().then((found) => found.unregister())",
+            ),
+        ]:
+            with self.subTest(missing=missing):
+                self.open_simulator()
+                self.wait_until_kept()
+                self.assertTrue(self.page.evaluate(remove))
+                self.let_files_hang(*ALL_FILES)
+                self.page.clock.install()
+
+                self.page.reload(wait_until="commit")
+                self.let_time_pass(60)
+
+                expect(self.kept_copy_link).to_be_hidden()
+                self.use_page(self.context.new_page())
+
+    def test_a_hard_reload_of_the_kept_copy_opens_the_normal_page(self):
+        self.open_simulator()
+        self.wait_until_kept()
+        self.server.problem = "busy"
+        self.reopen_simulator()
+        expect(self.kept_copy_warning).to_be_visible()
+        self.server.problem = None
+        self.pattern_file.write_text(OTHER_PATTERN, encoding="utf-8")
+
+        self.reload_without_service_worker()
+
+        self.page.wait_for_url(self.site + "simulator/")
+        expect(self.editor).to_have_value(OTHER_PATTERN, timeout=START_TIMEOUT)
+        expect(self.kept_copy_warning).to_be_hidden()
+
+    def test_the_host_has_only_the_normal_page_at_every_address_of_the_kept_copy(self):
+        self.open_page(self.new_folder())
+        for address in ["", "simulator/", "engine/limits.py"]:
+            with self.subTest(address=address):
+                # Not in the browser, so without a service worker.
+                host = f"http://127.0.0.1:{self.server.server_port}/simulator/"
+                with urllib.request.urlopen(f"{host}kept/{address}") as answer:
+                    self.assertEqual(answer.url, host)
+
+    def test_a_stuck_pattern_starts_python_again_after_the_network_goes_off(self):
+        self.open_simulator()
+        self.wait_until_kept()
+        self.turn_network_off()
+
+        self.make_python_stuck()
+
+        self.expect_strip([GREEN] * 8)
 
 
 if __name__ == "__main__":
