@@ -78,7 +78,7 @@ class MakeJavaTest(SeasonCommandTest):
             ("MODES = []\n", "The mode list is empty."),
             ("MODES = [\n", "A bracket on this line is never closed."),
             ("MODES = ['AUTO', 5]\n", "This one is 5."),
-            ("import os\nos._exit(0)\n", "The mode list made Python stop."),
+            ('MODES = ["AUTO"]\nimport os\n', "This file can have only the list MODES."),
         ]:
             with self.subTest(source=source):
                 self.write_modes(source)
@@ -243,7 +243,6 @@ class ExampleTest(SeasonCommandTest):
             low,
             {**low, "seconds": 5},
             *({**low, **situation} for situation in enabled),
-            {**low, "seconds": 18},
             {**low, "seconds": 21},
             {"seconds": 22},
         )

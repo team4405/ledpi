@@ -6,7 +6,7 @@ from engine.mistakes import Mistake
 
 
 def check_places(layout):
-    """Raise a Mistake that lists every section without a place in the drawing.
+    """Raise a Mistake that lists every section without a good place in the drawing.
 
     simulator/strip.js reads the places. The patterns and the LED Pi don't need them.
     """
@@ -16,6 +16,10 @@ def check_places(layout):
         'a ring, such as "center": (50, 65), "radius": 12.'
         for section in layout
         if not _has_place(section)
+    ] + [
+        f"The section {section['name']!r} is a line, so it can't start and end at the same point."
+        for section in layout
+        if section["leds"] > 1 and _has_place(section) and _is_only_a_point(section)
     ]
     if mistakes:
         raise Mistake("\n".join(mistakes))
@@ -26,6 +30,12 @@ def _has_place(section):
         return _is_point(section["start"]) and _is_point(section["end"])
     radius = section.get("radius")
     return _is_point(section.get("center")) and _is_number(radius) and radius > 0
+
+
+def _is_only_a_point(section):
+    if "start" not in section or "end" not in section:
+        return False
+    return list(section["start"]) == list(section["end"])
 
 
 def _is_point(value):

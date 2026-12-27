@@ -43,7 +43,7 @@ def draw(engine, request):
         frame = engine.draw(**request)
     except MemoryError:  # There wasn't even enough to explain the crash.
         os._exit(OUT_OF_MEMORY)
-    if frame.error and frame.error.endswith("MemoryError"):
+    if frame.out_of_memory:
         os._exit(OUT_OF_MEMORY)
     return frame
 
@@ -94,8 +94,10 @@ def main():
     answer(ready=True)
     take_over(2, "w")  # Until here, Python can say why it didn't start.
     while True:
-        frame = draw(engine, queue.get())
-        answer(colors=frame.colors, error=frame.error)
+        request = queue.get()
+        number = request.pop("number")
+        frame = draw(engine, request)
+        answer(number=number, colors=frame.colors, error=frame.error)
 
 
 if __name__ == "__main__":

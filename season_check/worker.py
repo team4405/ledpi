@@ -8,15 +8,15 @@ import os
 import random
 import site
 import traceback
-import tracemalloc
+from itertools import chain
 from pathlib import Path
 
 from engine import Engine, Mistake, Season
 from engine.explain import explain
 from engine.season import Pattern, read_layout, read_modes
 from led_pi.settings import load_settings
-from led_pi.worker import MOST_MEMORY, limit_memory
 from season_check.flashing import count_flashes
+from season_check.memory import Memory
 from season_check.only_simulator import hide_the_rest
 from season_check.places import check_places
 from season_check.watch import Watch
@@ -29,16 +29,6 @@ from season_check.watch import Watch
 SHORT_LOOKS = [37, 44, 58, 75, 101, 149, 227, 397, 823, 1777]
 TIMES = [(0, 30), *((start, 2) for start in SHORT_LOOKS), (3600, 5)]
 
-# The LED Pi stops a pattern that needs more than MOST_MEMORY. Every computer can find one
-# that needs it at once. This counts only what Python asks for, without Python itself, so it
-# stops a little earlier. It makes Python many times slower, so it ends after a second.
-TOO_MUCH_MEMORY = 0.9 * MOST_MEMORY
-COUNT_MEMORY_FOR = 1
-
-# Linux can also find a pattern that needs more and more. The room is for the frames that
-# this check keeps.
-ROOM = 100 * 1024 * 1024
-
 # How many moments to look at in each second. They are uneven, so a pattern can't flash
 # in step with them. The longest gap is 2 / 100 of a second, so any color that stays
 # that long is seen.
@@ -47,7 +37,6 @@ MOMENTS = 100
 
 def modes(watch, season):
     """Read the mode list."""
-    hide_the_rest()
     with watch:
         names, mistake = read_modes(season)
     return {"items": names, "mistake": mistake and str(mistake)}
@@ -88,25 +77,23 @@ class WatchedPattern(Pattern):
     The engine's own time doesn't count.
     """
 
-    def __init__(self, path, watch):
+    def __init__(self, path, watch, memory):
         super().__init__(path)
         self._watch = watch
+        self._memory = memory
 
     def draw(self, strip, alliance, time):
         with self._watch:
             super().draw(strip, alliance, time)
-        if tracemalloc.get_traced_memory()[1] > TOO_MUCH_MEMORY:  # The most until now.
+        if self._memory.is_too_much():
             raise OutOfMemory
-        if time >= COUNT_MEMORY_FOR:
-            tracemalloc.stop()  # After this, the most is 0.
 
 
 def pattern(watch, path, mode, layout, alliance):
     """Draw one pattern for one alliance."""
+    memory = Memory(sum(section["leds"] for section in layout))
     hide_the_rest()
-    limit_memory(MOST_MEMORY + ROOM)
-    tracemalloc.start()
-    engine = Engine(Season([mode], layout, {mode: WatchedPattern(Path(path), watch)}))
+    engine = Engine(Season([mode], layout, {mode: WatchedPattern(Path(path), watch, memory)}))
     request = {"mode": mode, "alliance": alliance, "connected": True}
     return draw_all(watch, engine, request)
 
@@ -130,12 +117,11 @@ def draw_all(watch, engine, request):
     needed_amps = 0  # The most that a dimmed frame needed.
     for start, seconds in TIMES:
         times, frames = [], []
-        same_colors = {}  # Keeps one copy of each color, to use much less memory.
         for second in range(start, start + seconds):
             watch.next_second()
             for time in moments(second):
                 frame = engine.draw(**request, time=time)
-                if frame.error and frame.error.endswith("MemoryError"):
+                if frame.out_of_memory:
                     raise OutOfMemory
                 if frame.error:
                     # One message for each line. Its first line says where it is.
@@ -148,19 +134,25 @@ def draw_all(watch, engine, request):
                 if frame.dimmed:
                     needed_amps = max(needed_amps, frame.needed_amps)
                 times.append(time)
-                frames.append([same_colors.setdefault(color, color) for color in frame.colors])
+                frames.append(bytes(chain.from_iterable(frame.colors)))  # Uses little memory.
         add_flashes(flashes, engine.season.layout, times, frames)
     return {"mistakes": list(mistakes.values()), "flashes": flashes, "needed_amps": needed_amps}
 
 
 def add_flashes(flashes, layout, times, frames):
-    """Add the most flashes in one second for each section that flashes in these frames."""
-    leds = list(zip(*frames))  # Each LED's color at every moment.
+    """Add the most flashes in one second for each section that flashes in these frames.
+
+    frames: the red, green and blue of every LED, one after another, for each moment.
+    """
+    size = 3 * sum(section["leds"] for section in layout)
+    numbers = b"".join(frames)
+    parts = [numbers[place::size] for place in range(size)]  # Each part at every moment.
+    leds = list(zip(parts[0::3], parts[1::3], parts[2::3]))
     first = 0
     for section in layout:
         end = first + section["leds"]
         # Many LEDs do the same thing, so look at each different one only once.
-        most = max((count_flashes(times, colors) for colors in set(leds[first:end])), default=0)
+        most = max(count_flashes(times, list(zip(*led))) for led in set(leds[first:end]))
         flashes[section["name"]] = max(most, flashes.get(section["name"], 0))
         first = end
 

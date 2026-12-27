@@ -9,7 +9,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.ref }}
+  # A new push to a pull request stops the tests of the old one. Every merge into main is
+  # its own group, so its tests always finish.
+  group: tests-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:

@@ -43,6 +43,10 @@ BETWEEN_FAILED_STARTS = 5
 # something that a pattern started got away and still holds on to the worker's answers.
 LONGEST_STOP = 0.5
 
+# The most characters in one line from the worker. A frame for the longest strip needs less
+# than a twentieth of this. A longer line comes in parts, and none of them is an answer.
+LONGEST_LINE = 1_000_000
+
 # A pattern is slow if this many frames in a row each took longer than this.
 SLOW_FRAMES = 10
 SLOW = 0.1
@@ -94,7 +98,7 @@ class Worker:
         self.send(folder=str(folder), modes=season.modes, layout=layout, give_up=give_up)
 
     def _read(self):
-        for line in self._process.stdout:
+        for line in iter(lambda: self._process.stdout.readline(LONGEST_LINE), ""):
             try:
                 answer = json.loads(line)
             except (ValueError, RecursionError):
@@ -179,8 +183,7 @@ class Drawer:
             self._start_worker()
 
         while self._worker:
-            self._ask(time)
-            answer = self._worker.get_answer(end - monotonic())
+            answer = self._ask(time, end)
             if answer is Worker.NOT_YET:
                 self._check_time()
                 break
@@ -201,6 +204,7 @@ class Drawer:
         self._ready = False
         self._asked = None  # The Request that the worker is drawing now, and since when.
         self._asked_at = 0
+        self._number = 0  # The number of that Request. The answer has the same one.
         self._slow_frames = 0
         try:
             self._worker = Worker(self._folder, self._season, self._given_up)
@@ -216,11 +220,16 @@ class Drawer:
         self._start_at = self._started_at + BETWEEN_FAILED_STARTS
         self._shown = None  # This can take long, and an old frame would stand still.
 
-    def _ask(self, time):
-        """Ask for a frame, unless the worker is still busy."""
+    def _ask(self, time, end):
+        """Ask for a frame, unless the worker is still busy. Return the next answer."""
         if self._ready and not self._asked:
+            extra = self._worker.get_answer(0)
+            if extra is not Worker.NOT_YET:  # It has ended, or the last pattern sent more.
+                return extra
             self._asked, self._asked_at = self._wanted, monotonic()
-            self._worker.send(**self._asked._asdict(), time=time)
+            self._number += 1
+            self._worker.send(**self._asked._asdict(), time=time, number=self._number)
+        return self._worker.get_answer(end - monotonic())
 
     def _take(self, answer):
         """Use an answer from the worker. Return True if there is nothing more to wait for."""
@@ -231,8 +240,11 @@ class Drawer:
             self._ready = True
             return False
         if not self._is_frame(answer):
+            if isinstance(answer, dict) and answer.get("number") == self._number - 1:
+                self._asked = None  # It comes from the pattern before this one.
+            problem = "the strip can't show" if self._asked else "we didn't ask for"
             self._replace_worker(
-                "sent colors that the strip can't show.\n"
+                f"sent colors that {problem}.\n"
                 "Look for a line that changes the engine. Use only the helpers to draw."
             )
             return True
@@ -249,7 +261,8 @@ class Drawer:
         return (
             self._asked is not None
             and isinstance(answer, dict)
-            and answer.keys() >= {"colors", "error"}
+            and answer.keys() >= {"number", "colors", "error"}
+            and answer["number"] == self._number
             and isinstance(answer["error"], str | None)
             and is_inside_limits(answer["colors"], self._leds)
         )

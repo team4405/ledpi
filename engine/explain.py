@@ -129,7 +129,7 @@ def _find_words(error, frame, drawing):
         case KeyError(args=[key]):
             return f"This dictionary has nothing stored under {key!r}."
         case ModuleNotFoundError():
-            return f"Python can't find {error.name!r}. You can use only what Python comes with."
+            return f"Python can't find {error.name!r}. You can use only what the simulator's Python has."
         case FileNotFoundError(filename=str(name)):
             return f"Python can't find the file {Path(name).name}."
         case RecursionError():
