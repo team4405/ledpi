@@ -313,6 +313,8 @@ MODES = [
             ),
             "SOFT_EDGES": soft.format(5.3),
             "SOFT_COLORS": soft_colors.format(12),
+            # Each step is a clear change, although three of them go the same way.
+            "STAIRS": "strip.fill([85 * (int(time * 12) % 4)] * 3)",
             "LATE": "strip.fill((0, 0, 0)); time > 28 and int(time * 12) % 2 and " + white,
             "SOMETIMES": on_off.format("time % 45 > 35 and time * 10 % 1 < 0.5"),
             "AFTER_A_MATCH": on_off.format("time > 180 and time * 10 % 1 < 0.5"),
@@ -326,6 +328,9 @@ MODES = [
             "PULSE": "strip.pulse((255, 255, 255), time, seconds=0.5)",
             "RAINBOW": "strip.rainbow(time)",
             "QUICK_RAINBOW": "strip.rainbow(time, seconds=1)",
+            # The same kind of fade, but it moves in small steps.
+            "RAINBOW_IN_50_STEPS": "strip.rainbow(int(time * 50) / 50, seconds=0.85)",
+            "RAINBOW_IN_40_STEPS": "strip.rainbow(int(time * 40) / 40, seconds=1)",
             "CHASE": "strip.chase((255, 0, 0), time)",
             "QUICK_CHASE": "strip.chase((255, 0, 0), time, speed=8, length=1, gap=1)",
             "THREE_SOFT_EDGES": soft.format(3),

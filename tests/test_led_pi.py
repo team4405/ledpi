@@ -463,7 +463,15 @@ class PatternProcessTest(BrokenPatternBase):
                 self.robot.kill()
 
     def test_a_pattern_that_answers_for_the_engine_does_not_stop_the_leds(self):
-        for answer in [b"5", b"{}", b"not JSON", b'{"colors": [], "error": 5}', b"\xff"]:
+        colors = b'"colors": [%s]' % b", ".join([b"[0, 0, 0]"] * 8)  # These are fine.
+        for answer in [
+            b"5",
+            b"{}",
+            b"not JSON",
+            b"{%s}" % colors,
+            b'{%s, "error": 5}' % colors,
+            b"\xff",
+        ]:
             with self.subTest(answer=answer):
                 pattern = "import sys\n"
                 pattern += f"{DRAW}    frame = sys._getframe()\n"

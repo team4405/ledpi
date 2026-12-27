@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from engine import Engine, Mistake, Season, limits, load_season
+from engine.dimming import is_inside_limits
 from tests.seasons import write_season
 
 REPO = Path(__file__).parents[1]
@@ -52,6 +53,14 @@ class LimitsTest(unittest.TestCase):
                 frame = self.draw(f"strip.fill({asked})", leds=100)
 
                 self.assertAlmostEqual(frame.amps, amps, places=3)
+
+    def test_the_led_pi_refuses_a_frame_that_is_over_the_current_limit(self):
+        # With 80 LEDs, (102, 102, 102) needs exactly 2 A. No LED here is too bright.
+        frame = [[102, 102, 102] for led in range(80)]
+        self.assertTrue(is_inside_limits(frame, 80))
+
+        frame[-1] = [102, 103, 102]
+        self.assertFalse(is_inside_limits(frame, 80))
 
     def test_a_frame_is_dimmed_only_when_it_goes_over_the_current_limit(self):
         # With 80 LEDs, (102, 102, 102) needs exactly 2 A.
