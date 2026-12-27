@@ -18,11 +18,15 @@ HELP = {
     "Drafts and handing in": "Your team gets your pattern only after you hand it in.",
 }
 
+# The names of the glossary's rows. tests/test_glossary.py is about what is in them.
+GLOSSARY = ["fill", "chase", "pulse", "rainbow", "strip", "alliance", "time", "Colors"]
+ALL_TITLES = [*HELP, *GLOSSARY]
+
 
 class HelpTest(SimulatorPageTest):
     def help(self, title):
         """The part of the page that opens and closes under this title."""
-        title = re.compile(f"^{title}$")
+        title = re.compile(f"^{title}(:|$)")  # A row says more after a colon.
         return self.page.locator("details", has=self.page.locator("summary", has_text=title))
 
     def open_help(self, title):
@@ -36,6 +40,8 @@ class HelpTest(SimulatorPageTest):
         for title, sentence in HELP.items():
             with self.subTest(title=title):
                 expect(self.page.get_by_text(sentence)).to_be_visible()
+        for title in ALL_TITLES:
+            with self.subTest(title=title):
                 expect(self.help(title).locator("summary")).to_be_visible()
                 expect(self.help(title).locator("p").first).to_be_hidden()
 
@@ -47,13 +53,22 @@ class HelpTest(SimulatorPageTest):
 
         self.expect_all_closed()
 
+    def test_everything_can_be_open_at_the_same_time(self):
+        self.open_simulator()
+        expect(self.page.locator("details")).to_have_count(len(ALL_TITLES))
+
+        for title in ALL_TITLES:
+            self.open_help(title)
+
+        expect(self.page.locator("details[open]")).to_have_count(len(ALL_TITLES))
+
     def test_the_help_and_its_link_work_even_if_python_cannot_start(self):
         self.context.route("**/engine/engine.py", lambda route: route.fulfill(status=404))
         self.open_page(REPO / "season")
         expect(self.message).to_contain_text("could not be loaded", timeout=START_TIMEOUT)
 
         self.expect_all_closed()
-        for title in HELP:
+        for title in ALL_TITLES:
             expect(self.open_help(title).locator("p").first).to_be_visible()
         expect(self.guide_link()).to_have_attribute("href", re.compile("^https://github.com/"))
 
@@ -89,7 +104,7 @@ class HelpTest(SimulatorPageTest):
         first = self.help("Getting started").locator("summary")
         expect(first).to_be_focused()
         expect(first).to_have_css("outline-style", "solid")  # The page's own outline.
-        for title in HELP:
+        for title in ALL_TITLES:
             for key in ["Enter", "Space"]:
                 with self.subTest(title=title, key=key):
                     words = self.help(title).locator("p").first
@@ -105,7 +120,7 @@ class HelpTest(SimulatorPageTest):
         self.use_page(context.new_page())
         self.open_simulator()
 
-        for title in HELP:
+        for title in ALL_TITLES:
             with self.subTest(title=title):
                 words = self.help(title).locator("p").first
                 self.help(title).locator("summary").tap()
@@ -131,7 +146,7 @@ class HelpTest(SimulatorPageTest):
 
     def open_and_close_all(self, after_each=lambda: None):
         for _ in ["open", "close"]:
-            for title in HELP:
+            for title in ALL_TITLES:
                 self.open_help(title)  # The second click closes it.
                 after_each()
 

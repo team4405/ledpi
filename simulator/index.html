@@ -177,6 +177,128 @@
             <a id="github" target="_blank" rel="noopener"></a>
             <button type="button" id="reset" disabled>Go back to the repo's version</button>
           </div>
+
+          <section aria-labelledby="glossary-title" class="glossary">
+            <h3 id="glossary-title">What you can use in a pattern</h3>
+            <p>
+              Each row has an example to copy. Start a new, empty line at the end of
+              <code>draw</code>, and paste the example there. Don't add spaces, because the example
+              already has them.
+            </p>
+            <details>
+              <summary><code>fill</code>: gives every LED the same color</summary>
+              <ul>
+                <li><code>color</code>: three numbers, or <code>alliance.color</code>.</li>
+              </ul>
+              <p>This makes the whole strip blue-green:</p>
+              <pre>    strip.fill((0, 180, 180))</pre>
+            </details>
+            <details>
+              <summary><code>chase</code>: moves groups of lit LEDs along</summary>
+              <ul>
+                <li><code>color</code>: three numbers, or <code>alliance.color</code>.</li>
+                <li><code>time</code>: write <code>time</code> here, so that it moves.</li>
+                <li>
+                  <code>speed=8</code>: how many LEDs it moves in one second. A number below 0 moves
+                  it the other way.
+                </li>
+                <li><code>length=4</code>: how many LEDs are lit in each group.</li>
+                <li><code>gap=4</code>: how many LEDs are dark between two groups.</li>
+              </ul>
+              <p>If you leave out an option with a number, it has the number shown here.</p>
+              <p>This moves twice as fast as normal:</p>
+              <pre>    strip.chase((0, 255, 0), time, speed=16)</pre>
+            </details>
+            <details>
+              <summary><code>pulse</code>: fades a color down and up</summary>
+              <ul>
+                <li><code>color</code>: three numbers, or <code>alliance.color</code>.</li>
+                <li><code>time</code>: write <code>time</code> here, so that it fades.</li>
+                <li><code>seconds=2</code>: how long one fade down and up takes.</li>
+              </ul>
+              <p>If you leave out an option with a number, it has the number shown here.</p>
+              <p>This fades more slowly than normal:</p>
+              <pre>    strip.pulse((255, 0, 0), time, seconds=4)</pre>
+            </details>
+            <details>
+              <summary><code>rainbow</code>: moves a rainbow along</summary>
+              <ul>
+                <li><code>time</code>: write <code>time</code> here, so that it moves.</li>
+                <li>
+                  <code>seconds=10</code>: how long the rainbow takes to come back to where it was.
+                </li>
+                <li><code>brightness=1</code>: from 0 to 1. A smaller number is darker.</li>
+              </ul>
+              <p>If you leave out an option with a number, it has the number shown here.</p>
+              <p>This is half as bright as normal:</p>
+              <pre>    strip.rainbow(time, brightness=0.5)</pre>
+            </details>
+            <details>
+              <summary><code>strip</code>: the whole strip, or one section</summary>
+              <p>
+                <code>strip</code> is the whole strip. For one section, add its name in square
+                brackets and quotes. The drawing of the strip shows the names. Every helper, such as
+                <code>fill</code>, works on both.
+              </p>
+              <p>
+                You can't pick a single LED, and you can't set a color with <code>=</code>. A helper
+                draws on the whole section or strip, over what was there before.
+              </p>
+              <p id="section-example-note">
+                The example shows when the simulator has started, because it needs a section's name.
+              </p>
+              <div id="section-example" hidden>
+                <p>This makes the whole strip blue, and then one section green:</p>
+                <pre>    strip.fill((0, 0, 255))
+    strip[<span></span>].fill((0, 255, 0))</pre>
+              </div>
+            </details>
+            <details>
+              <summary><code>alliance</code>: its color and its name</summary>
+              <ul>
+                <li><code>alliance.color</code>: red or blue. Use it in place of a color.</li>
+                <li><code>alliance.name</code>: <code>"red"</code> or <code>"blue"</code>.</li>
+              </ul>
+              <p>
+                When the alliance isn't known yet, the color is a dim white and the name is
+                <code>None</code>.
+              </p>
+              <p>This pulses for red, and stays the same for blue and unknown:</p>
+              <pre>    color = alliance.color
+    if alliance.name == "red":
+        strip.pulse(color, time)
+    else:
+        strip.fill(color)</pre>
+            </details>
+            <details>
+              <summary><code>time</code>: makes things move</summary>
+              <p>
+                <code>time</code> is in seconds, and it always counts up. A pattern runs many times
+                each second, and <code>time</code> is a little more each time. Give it to a helper,
+                or use it yourself.
+              </p>
+              <p>
+                <code>time % 2</code> counts from 0 up to 2, again and again. So this is blue for
+                one second, and then red for one second:
+              </p>
+              <pre>    if time % 2 &lt; 1:
+        strip.fill((0, 0, 255))
+    else:
+        strip.fill((255, 0, 0))</pre>
+            </details>
+            <details>
+              <summary><strong>Colors</strong>: three numbers for red, green and blue</summary>
+              <p>
+                Each number is from 0 to 255. A smaller number is darker, and
+                <code>(0, 0, 0)</code> is off. The three numbers need their own brackets.
+              </p>
+              <p>You can give a color a name:</p>
+              <pre>    orange = (255, 90, 0)
+    strip.fill(orange)</pre>
+            </details>
+          </section>
+
+          <h3>Hand in your pattern</h3>
           <p>Your team gets your pattern only after you hand it in.</p>
           <details>
             <summary>Drafts and handing in</summary>
