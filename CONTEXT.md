@@ -58,6 +58,10 @@ _Avoid_: Framework, library, backend
 The most brightness, current and flashing that we allow. The engine keeps every frame inside the brightness and current limits. The check finds a pattern that breaks the flashing limit.
 _Avoid_: Settings, safety mode
 
+**Check**:
+The command that says whether a season is safe to use. It draws every pattern and lists every problem it finds, on a laptop, on each pull request and before each deploy.
+_Avoid_: Test, linter, validation
+
 **Simulator**:
 The web page that runs the real patterns on a drawing of the strip.
 _Avoid_: Emulator, preview, playground

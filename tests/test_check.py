@@ -10,6 +10,7 @@ import unittest
 
 from engine import Mistake
 from season_check.places import check_places
+from tests.pretend_github import read_as_github
 from tests.season_commands import ON_A_LAPTOP, REPO, SeasonCommandTest
 from tests.seasons import write_season
 
@@ -351,6 +352,10 @@ MODES = [
             "LATE": "strip.fill((0, 0, 0)); time > 28 and int(time * 12) % 2 and " + white,
             "SOMETIMES": on_off.format("time % 45 > 35 and time * 10 % 1 < 0.5"),
             "AFTER_A_MATCH": on_off.format("time > 180 and time * 10 % 1 < 0.5"),
+            "USES_THE_FALLBACK": (
+                "from engine import built_in; "
+                "int(time * 20) % 2 and built_in.fallback(strip, alliance, time)"
+            ),
             "ONLY_BLUE": on_off.format("time * 6 % 1 < 0.5 and alliance.name == 'blue'"),
         }
         slow_enough = {
@@ -451,6 +456,33 @@ MODES = [
         self.assertIn("Students don't write this one, so tell a mentor.", text)
         self.assertIn("It has 3 problems.", text)
 
+    def test_a_built_in_pattern_that_never_ends(self):
+        path = self.repo / "engine" / "built_in.py"
+        source = path.read_text(encoding="utf-8")
+        lines = {}
+        for name in ["no_connection", "unknown_mode", "fallback"]:
+            source += f"\n\ndef {name}(strip, alliance, time):\n    while time > 1: pass\n"
+            lines[name] = len(source.splitlines())
+        path.write_text(source, encoding="utf-8")
+
+        # This also checks the time. The last safety stop needs 3 minutes, and run_command
+        # waits for only one.
+        code, text = self.check({"AUTO": GOOD, "BROKEN": f"{DRAW}    if time > 2:\n        oops\n"})
+
+        self.assertEqual(code, 1, text)
+        for name, owner in [
+            ("no_connection", "'no connection' pattern"),
+            ("unknown_mode", "'unknown mode' pattern"),
+            ("fallback", "fallback"),
+        ]:
+            with self.subTest(name=name):
+                self.assertIn(
+                    f": engine/built_in.py, line {lines[name]}\n    The {owner} took too long.", text
+                )
+        # A pattern that crashes needs the fallback. That one still can't hide the mistake.
+        self.assertIn("'oops'", self.problem_at("patterns/broken.py, line 3", text))
+        self.assertIn("It has 4 problems.", text)
+
     def test_a_pull_request_shows_each_problem_at_its_line(self):
         write_season(
             self.season,
@@ -464,7 +496,7 @@ MODES = [
         code, text = self.run_command("check.py", GITHUB_ACTIONS="true")
 
         self.assertEqual(code, 1, text)
-        commands = [line for line in text.splitlines() if line.startswith("::")]
+        commands = [line for line in text.splitlines() if line.startswith("::error ")]
         self.assertEqual(len(commands), 2, text)
         self.assertTrue(
             commands[0].startswith(
@@ -480,6 +512,59 @@ MODES = [
             commands[1],
         )
         self.assertIn("The season isn't safe to use. It has 2 problems.", text)
+
+    def test_text_from_a_season_is_never_a_command_to_github(self):
+        lines = (
+            "::error::one\n  ::add-mask::a\r::group::two\r\n\t::stop-commands::word\n::word::\n"
+            "##[group]three\nfour ##[set-env name=PATH]five\n###[endgroup]\n::x::##[debug]six\n"
+            "\x0b::group::\x0c::group::\x85::group::\u2028::group::seven\n%0A::group::eight"
+        )
+        patterns = {
+            "RAISES": f"{DRAW}    raise ValueError({lines!r})\n",
+            "UNREADABLE": "::group::nine\n",
+            "OLD": "##[group]ten\n)\n##[endgroup]\n",
+            "OLD_LINE": f"{DRAW}    oops  ##[group]eleven\n",
+        }
+        write_season(self.season, LAYOUT, patterns)
+        self.make_java()
+        if os.name != "nt":  # Windows doesn't allow these characters in a file's name.
+            name = "a\n::group::b\r##[group]c, line=9::d.py"
+            (self.season / "patterns" / name).write_text(GOOD, encoding="utf-8")
+
+        code, text = self.run_command("check.py", GITHUB_ACTIONS="true")
+
+        self.assertEqual(code, 1, text)
+        commands, log, are_on = read_as_github(text)
+        self.assertTrue(are_on, text)
+        self.assertEqual({name for name, _, _ in commands}, {"error"}, text)
+        self.assertEqual({more["title"] for _, more, _ in commands}, {"Season check"}, text)
+        places = {more["file"]: more.get("line") for _, more, _ in commands}
+        self.assertEqual(places["season/patterns/raises.py"], "2")
+        self.assertEqual(places["season/patterns/old_line.py"], "2")
+        self.assertIn(f"It has {len(commands)} problems.", text)
+        if os.name != "nt":
+            self.assertIn(f"season/patterns/{name}", places)
+        # GitHub's page with the log reads this form too, even while commands are off.
+        self.assertNotIn("##[", log)
+        self.assertIn("four ## [set-env name=PATH]five", log)
+
+    def test_text_from_a_season_is_not_a_command_if_the_check_itself_fails(self):
+        path = self.repo / "engine" / "built_in.py"
+        source = path.read_text(encoding="utf-8")
+        source += "\n\ndef fallback(*values):\n    raise ValueError('\\n::group::a\\n##[group]b')\n"
+        path.write_text(source, encoding="utf-8")
+        write_season(self.season, LAYOUT, {"AUTO": GOOD})
+        self.make_java()
+
+        code, text = self.run_command("check.py", crashes=True, GITHUB_ACTIONS="true")
+
+        self.assertEqual(code, 1, text)
+        self.assertIn("The check itself has a mistake.", text)
+        self.assertIn("\n::group::a\n", text)
+        commands, log, are_on = read_as_github(text)
+        self.assertEqual(commands, [], text)
+        self.assertFalse(are_on, text)  # The text of an error can't come after they are on.
+        self.assertNotIn("##[", log)
 
     @unittest.skipIf(os.name == "nt", "Windows can't send Ctrl+C to only one program.")
     def test_ctrl_c_stops_the_command(self):

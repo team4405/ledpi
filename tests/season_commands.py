@@ -1,14 +1,14 @@
 """Runs the commands that read a season, in a copy of the repo with a small season."""
 
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-REPO = Path(__file__).parents[1]
+from tests.seasons import REPO, copy_repo
+
 ON_A_LAPTOP = [sys.executable, str(REPO / "tests" / "laptop.py")]
 
 
@@ -17,18 +17,14 @@ class SeasonCommandTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.repo = Path(folder.name) / "ledpi"
-        no_cache = shutil.ignore_patterns("__pycache__")
-        for name in ["engine", "led_pi", "season_check"]:
-            shutil.copytree(REPO / name, self.repo / name, ignore=no_cache)
-        for name in ["check.py", "make_java.py"]:
-            shutil.copy(REPO / name, self.repo)
+        copy_repo(self.repo, "engine", "led_pi", "season_check", "check.py", "make_java.py")
         self.season = self.repo / "season"
-        self.season.mkdir()
         self.java_file = self.repo / "java" / "leds" / "LedMode.java"
 
-    def run_command(self, file, **env):
+    def run_command(self, file, crashes=False, **env):
         """Run a command as on a laptop. Return its exit code and what it says.
 
+        crashes: True if the command itself has a mistake.
         env: environment variables to change.
         """
         done = subprocess.run(
@@ -40,7 +36,7 @@ class SeasonCommandTest(unittest.TestCase):
             encoding="utf-8",
             timeout=60,
         )
-        self.assertNotIn("Traceback", done.stdout)
+        self.assertEqual("Traceback" in done.stdout, crashes, done.stdout)
         return done.returncode, done.stdout
 
     def make_java(self):
