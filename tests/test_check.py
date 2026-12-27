@@ -8,6 +8,8 @@ import subprocess
 import sys
 import unittest
 
+from engine import Mistake
+from season_check.places import check_places
 from tests.season_commands import ON_A_LAPTOP, REPO, SeasonCommandTest
 from tests.seasons import write_season
 
@@ -124,7 +126,7 @@ MODES = [
     "new",
     "true",
     "_",
-    READY := 5,
+    5,
     None,
     "SLOW",
 ]
@@ -160,8 +162,8 @@ MODES = [
             ("MODES = ['AUTO', 'AUTO']", "'AUTO' is in the list more than once."),
             ("MODES = []", "The mode list is empty."),
             ("MODES = 5", "This file needs a list named MODES."),
-            ("while True: pass", "The mode list took too long."),
-            ("import os; os._exit(0)", "The mode list made Python stop."),
+            ("while True: pass", "This file needs a list named MODES."),
+            ("import season.patterns.auto\nMODES = ['AUTO']", "This file can have only the list MODES."),
         ]:
             with self.subTest(modes=modes):
                 code, text = self.check({"AUTO": broken}, modes=modes)
@@ -180,7 +182,7 @@ MODES = [
             ("while True: pass", ["This file needs a list named LAYOUT."]),
         ]:
             with self.subTest(layout=layout):
-                code, text = self.check({"AUTO": GOOD}, layout=layout, modes="MODES = ['AUTO'] * 2")
+                code, text = self.check({"AUTO": GOOD}, layout=layout, modes="MODES = ['AUTO', 'AUTO']")
 
                 self.assertEqual(code, 1, text)
                 for words in [*all_words, "The patterns weren't drawn"]:
@@ -189,38 +191,49 @@ MODES = [
 
     def test_every_section_needs_a_place_in_the_drawing(self):
         # Without one, the simulator can't start.
-        ring = {"name": "ring", "leds": 2}
+        layout = [{"name": "ring", "leds": 2}, SIDE, {**SIDE, "name": "dot", "end": (0, 0)}]
+        code, text = self.check({"AUTO": f"{DRAW}    oops\n"}, layout=f"LAYOUT = {layout}")
+
+        self.assertEqual(code, 1, text)
+        words = self.problem_at("layout.py", text)
+        self.assertIn("The section 'ring' needs a place in the drawing", words)
+        self.assertIn("The section 'dot' is a line, so it can't start and end at the same", words)
+        self.assertNotIn("'side'", words)
+        # Drawing a pattern needs no places, so this hides nothing.
+        self.assertIn("The AUTO pattern has a mistake", text)
+
+    def test_a_place_that_the_simulator_cannot_draw(self):
         for place in [
-            {},
             {"start": (0, 0)},
             {"start": (0, 0), "end": 5},
             {"start": (0, 0), "end": ("a", 0)},
             {"start": (0, 0), "end": (1, 2, 3)},
             {"start": (0, 0), "end": (True, 0)},
+            {"start": (0, 9), "end": [0.0, 9]},
             {"center": (0, 0)},
             {"center": (0, 0), "radius": 0},
             {"center": (0, 0), "radius": "5"},
             {"center": 5, "radius": 5},
         ]:
-            with self.subTest(place=place):
-                code, text = self.check(
-                    {"AUTO": f"{DRAW}    oops\n"}, layout=f"LAYOUT = {[{**ring, **place}, SIDE]}"
-                )
+            with self.subTest(place=place), self.assertRaisesRegex(Mistake, "^The section 'a' .*$"):
+                check_places([{"name": "a", "leds": 2, **place}, SIDE])
 
-                self.assertEqual(code, 1, text)
-                words = self.problem_at("layout.py", text)
-                self.assertIn("The section 'ring' needs a place in the drawing", words)
-                self.assertNotIn("'side'", words)
-                # Drawing a pattern needs no places, so this hides nothing.
-                self.assertIn("The AUTO pattern has a mistake", text)
+        check_places([RING, SIDE, {"name": "one LED", "leds": 1, "start": (0, 0), "end": (0, 0)}])
 
     def test_a_pattern_can_use_only_what_the_simulator_has(self):
-        (self.season / "colors.py").write_text("GOLD = (255, 180, 0)\n", encoding="utf-8")
+        gold = "GOLD = (255, 180, 0)\n"
+        helpers = self.season / "patterns" / "helpers"
+        helpers.mkdir(parents=True)
+        for file in [self.season / "colors.py", self.season / "__init__.py", helpers / "colors.py"]:
+            file.write_text(gold, encoding="utf-8")
         draw = f"\n{DRAW}    strip.fill((9, 9, 9))\n"
         code, text = self.check(
             {
                 "EXTRA": f"from season.colors import GOLD{draw}",
                 "LATE_EXTRA": f"{DRAW}    from season import colors\n",
+                "PACKAGE": f"from season import GOLD{draw}",
+                "FOLDER": f"from season.patterns.helpers.colors import GOLD{draw}",
+                "PYTHON": f"import sqlite3{draw}",
                 "LED_PI": f"import led_pi.settings{draw}",
                 "CHECK": f"from season_check import flashing{draw}",
                 "OTHER": f"from season.patterns.good import draw{draw}",
@@ -233,15 +246,19 @@ MODES = [
         for file, name in [
             ("extra.py, line 1", "season.colors"),
             ("late_extra.py, line 2", "colors"),
+            ("package.py, line 1", "GOLD"),
+            ("folder.py, line 1", "season.patterns.helpers"),
+            ("python.py, line 1", "sqlite3"),
             ("led_pi.py, line 1", "led_pi"),
             ("check.py, line 1", "season_check"),
         ]:
             with self.subTest(file=file):
                 self.assertIn(name, self.problem_at(f"patterns/{file}", text))
         self.assertIn(
-            "Python can't find 'season.colors'. You can use only what Python comes with.", text
+            "Python can't find 'season.colors'. You can use only what the simulator's Python has.",
+            text,
         )
-        self.assertIn("It has 4 problems.", text)
+        self.assertIn("It has 7 problems.", text)
 
     def test_a_pattern_that_uses_too_much_memory(self):
         code, text = self.check(
@@ -254,6 +271,22 @@ MODES = [
         self.assertEqual(code, 1, text)
         words = self.problem_at("patterns/once.py", text)
         self.assertIn("The ONCE pattern used too much memory.", words)
+        self.assertIn("It has 1 problem.", text)
+
+    @unittest.skipIf(os.name == "nt", "Windows finds only what the first frame needs.")
+    def test_a_pattern_that_takes_much_memory_later(self):
+        # The LED Pi has room for 268 MB, with Python itself.
+        lines = "global kept\n    if time > 2 and not kept:\n        kept = b'1' * "
+        code, text = self.check(
+            {
+                "LATER": f"kept = None\n{DRAW}    {lines}280_000_000\n",
+                "LATER_BUT_LESS": f"kept = None\n{DRAW}    {lines}200_000_000\n",
+            }
+        )
+
+        self.assertEqual(code, 1, text)
+        words = self.problem_at("patterns/later.py", text)
+        self.assertIn("The LATER pattern used too much memory.", words)
         self.assertIn("It has 1 problem.", text)
 
     @unittest.skipUnless(sys.platform == "linux", "Only Linux can limit the memory.")

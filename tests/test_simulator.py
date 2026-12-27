@@ -5,6 +5,7 @@ import unittest
 from playwright.sync_api import expect
 
 from engine import Engine, load_season, pattern_path
+from season_check.only_simulator import NOT_IN_THE_SIMULATOR
 from tests.simulator_page import (
     BLUE,
     DARK,
@@ -286,6 +287,34 @@ class SimulatorTest(SimulatorPageTest):
         expect(self.page.get_by_role("radio", name="TELEOP")).to_be_checked()
         expect(self.page.get_by_role("radio", name="Blue")).to_be_checked()
         self.expect_strip([BLUE] * 8)
+
+    def test_the_check_knows_which_parts_of_python_the_simulator_does_not_have(self):
+        self.open_simulator()
+        code = """
+import importlib, sys, warnings
+warnings.simplefilter("ignore")
+missing = []
+for name in sorted(sys.stdlib_module_names - {"antigravity", "this"}):
+    try:
+        importlib.import_module(name)
+    except ModuleNotFoundError as error:
+        if error.name == name and not name.startswith("_"):
+            missing.append(name)
+    except ImportError:
+        pass
+" ".join(missing)
+"""
+        missing = self.page.evaluate(
+            """async (code) => {
+                const folder = new URL("vendor/pyodide/", location.href).href;
+                const { loadPyodide } = await import(folder + "pyodide.mjs");
+                return (await loadPyodide({ indexURL: folder })).runPython(code);
+            }""",
+            code,
+        )
+
+        only_windows = {"msvcrt", "nt", "winreg", "winsound"}
+        self.assertEqual(set(missing.split()) - only_windows, NOT_IN_THE_SIMULATOR)
 
     def test_everything_comes_from_its_own_site(self):
         self.open_simulator()

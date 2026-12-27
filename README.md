@@ -94,7 +94,7 @@ One **flash** is two clear changes, such as on and off again, or red to blue and
 - The LED's red, green, blue or brightness turns back by at least 10% of the brightest an LED may be. It went up and now goes down, or the other way.
 - The red, green or blue moves by at least 25% of that without a stop, at once or in a fade.
 
-A slow fade, a rainbow or a slow chase flashes only a few times each second at most, so it isn't a problem. A rainbow is too fast if `seconds` is less than 0.6. `season_check/flashing.py` has the details.
+A slow fade, a rainbow or a slow chase flashes only a few times each second at most, so it isn't a problem. A rainbow from `rainbow` is too fast if `seconds` is less than about 0.6. One that you make from smooth waves, such as with `math.cos`, has fewer clear changes, so it may go faster. `season_check/flashing.py` has the details.
 
 The simulator shows the estimate, and tells you when the current limit dims your pattern. To use less current, light fewer LEDs, use darker colors, or give `rainbow` a lower `brightness`. The estimate counts about 20 mA for each color at full brightness in an LED, plus about 1 mA for every LED, even a dark one.
 
@@ -129,7 +129,7 @@ One command says if the season is safe to use. Run it before you hand in a chang
 
 It draws every pattern for both alliances, and for when the alliance isn't known yet. It takes a few seconds, and it lists everything it finds:
 
-- **A problem** has to be fixed. A mode has no pattern, a pattern has no mode, a mode's name is repeated or doesn't work in Java, [the Java file](#connect-the-robot-code) doesn't match the mode list, a section has no place in the drawing, or the settings have a mistake. Or a pattern crashes, never draws, never ends, flashes too fast, uses too much memory, or needs a file that the simulator doesn't have.
+- **A problem** has to be fixed. A mode has no pattern, a pattern has no mode, a mode's name is repeated or doesn't work in Java, [the Java file](#connect-the-robot-code) doesn't match the mode list, a section has no good place in the drawing, or the settings have a mistake. Or a pattern crashes, never draws, never ends, flashes too fast, uses too much memory, or needs a file or a part of Python that the simulator doesn't have.
 - **A warning** is something to know. The current limit dims the pattern, so it looks darker on the robot.
 
 Each one names the file, the line if there is one, and what to do. The same command runs on every pull request and after every merge, and the log of that check lists every problem.
@@ -138,7 +138,7 @@ It draws the first 30 seconds of each pattern, then ten short looks in the next 
 
 - a problem that shows only at another time;
 - fast flashing in a pattern that reads the computer's own clock. Use `time` instead;
-- memory that a pattern takes little by little, unless the check runs on Linux. The check of a pull request does;
+- on Windows, memory that a pattern takes after its first frame. The check of a pull request finds it;
 - very dim blinking, because a change under 10% of the brightest an LED may be doesn't count as a flash.
 
 ## Try the LEDs on a laptop

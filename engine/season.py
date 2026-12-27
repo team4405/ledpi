@@ -71,22 +71,23 @@ def read_modes(folder):
     """Return the names in the mode list, and the Mistake that explains what is wrong.
 
     The names are None if the file can't be read. The Mistake is None if all is well.
+
+    This never runs the file. The LED Pi program is still root when it reads it, and the
+    file could run a pattern, such as by importing it.
     """
     path = Path(folder) / "modes.py"
-    modes, mistake = _read_list(path, "MODES", "The mode list", _find_mode_mistakes, run_file)
+    modes, mistake = _read_list(path, "MODES", "The mode list", _find_mode_mistakes)
     return modes and [mode for mode in modes if isinstance(mode, str)], mistake
 
 
 def read_layout(folder):
     """Return the layout and the Mistake, like read_modes. The layout is None after a mistake.
 
-    This never runs the file. The LED Pi program is still root when it reads it, and
-    someone who may approve a layout may not be someone who can change what root does.
+    This never runs the file either. Someone who may approve a layout may not be someone who
+    can change what root does.
     """
     path = Path(folder) / "layout.py"
-    layout, mistake = _read_list(
-        path, "LAYOUT", "The layout", _find_layout_mistakes, _read_plain_file
-    )
+    layout, mistake = _read_list(path, "LAYOUT", "The layout", _find_layout_mistakes)
     return None if mistake else layout, mistake
 
 
@@ -96,14 +97,11 @@ def _raise_or_return(items, mistake):
     return items
 
 
-def _read_list(path, name, owner, find_mistakes, read):
-    """Return one list from a file, and a Mistake that explains everything wrong with it.
-
-    read: gets the file's path, and returns the names in it with their values.
-    """
+def _read_list(path, name, owner, find_mistakes):
+    """Return one list from a file, and a Mistake that explains everything wrong with it."""
     items = None
     try:
-        found = read(path).get(name)
+        found = _read_plain_file(path).get(name)
         if not isinstance(found, list):
             raise Mistake(f"This file needs a list named {name}.")
         items = found
@@ -157,7 +155,10 @@ def load_pattern(folder, mode):
 
 def _find_draw(path):
     draw = run_file(path).get("draw")
-    line = draw.__code__.co_firstlineno if isfunction(draw) else None
+    # draw can also be an object that works like a function. Its lines are in __call__.
+    lines = draw if isfunction(draw) else getattr(draw, "__call__", None)
+    code = getattr(lines, "__code__", None)
+    line = code.co_firstlineno if code else None
     try:
         signature(draw).bind("strip", "alliance", "time")
     except (TypeError, ValueError):
@@ -166,9 +167,9 @@ def _find_draw(path):
             line,
         ) from None
     # Python would only get these ready, and never run the lines in them.
-    if iscoroutinefunction(draw) or isasyncgenfunction(draw):
+    if iscoroutinefunction(lines) or isasyncgenfunction(lines):
         raise Mistake("This function would never draw. Take out the word async.", line)
-    if isgeneratorfunction(draw):
+    if isgeneratorfunction(lines):
         raise Mistake("This function would never draw. Take yield out of it.", line)
     return draw
 

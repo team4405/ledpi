@@ -19,6 +19,7 @@ class Frame:
     dimmed: bool  # True if the current limit dimmed the frame.
     error: str | None  # What went wrong, only on the first frame after a crash.
     fallback: bool  # True while the fallback stands in for a pattern that crashed.
+    out_of_memory: bool  # True if the error is that there was no memory left.
 
 
 class Engine:
@@ -48,14 +49,15 @@ class Engine:
             return self._frame(built_in.unknown_mode, alliance, time)
 
         pattern = self.season.patterns[mode]
-        error = None
+        error, out_of_memory = None, False
         if pattern is not self._crashed:
             try:
                 return self._frame(pattern.draw, alliance, time)
             except (Exception, SystemExit) as problem:  # Even exit() must not stop the LEDs.
                 self._crashed = pattern
                 error = explain(problem, pattern.path, f"The {mode} pattern", drawing=True)
-        return self._frame(built_in.fallback, alliance, time, error=error, fallback=True)
+                out_of_memory = isinstance(problem, MemoryError)
+        return self._frame(built_in.fallback, alliance, time, error, True, out_of_memory)
 
     def give_up(self, mode):
         """Show the fallback for this mode, as if its pattern had just crashed.
@@ -70,10 +72,11 @@ class Engine:
         """Return a frame with each section in its own color."""
         return self._frame(built_in.section_test, ALLIANCES[None], time=0)
 
-    def _frame(self, draw, alliance, time, error=None, fallback=False):
+    def _frame(self, draw, alliance, time, error=None, fallback=False, out_of_memory=False):
         """Draw on a new strip, then apply the limits. Every frame is made here."""
         strip = Strip(self.season.layout)
         draw(strip, alliance, time)
         colors, needed_amps = dim(strip.colors)
         amps = estimate_amps(colors)
-        return Frame(colors, amps, needed_amps, needed_amps > amps, error, fallback)
+        dimmed = needed_amps > amps
+        return Frame(colors, amps, needed_amps, dimmed, error, fallback, out_of_memory)

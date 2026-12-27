@@ -462,24 +462,54 @@ class PatternProcessTest(BrokenPatternBase):
                 self.leds.stop()
                 self.robot.kill()
 
+    def answer_with(self, lines):
+        """Return a pattern that writes its own answers. These lines write them to file."""
+        return (
+            f"import json, sys, time as clock\n{DRAW}    frame = sys._getframe()\n"
+            "    while 'answers' not in frame.f_locals:\n        frame = frame.f_back\n"
+            "    file = frame.f_locals['answers']\n"
+            f"    number = frame.f_locals['number']\n{lines}    file.flush()\n"
+        )
+
+    def test_a_pattern_that_answers_too_often_cannot_change_the_next_mode(self):
+        extra = (
+            "    answer = {'number': number, 'colors': [[0, 0, 99]] * 8, 'error': None}\n"
+            "    for more in range(100):\n        file.write(json.dumps(answer) + '\\n')\n"
+        )
+        # The engine's own answer comes long after the pattern's, when we wait for the next one.
+        slow = "    answer = {'number': number, 'colors': [[0, 0, 99]] * 8, 'error': None}\n"
+        slow += "    file.write(json.dumps(answer) + '\\n')\n    file.flush()\n    clock.sleep(0.5)\n"
+        for name, lines in [("many at once", extra), ("one long before", slow)]:
+            with self.subTest(answers=name):
+                self.start(AIMING=self.answer_with(lines))
+
+                self.robot.type("AIMING")
+                self.leds.wait_for_text("The AIMING pattern sent colors that we didn't ask for.")
+                self.switch_to("READY", 0, 127, 0)
+                self.assertEqual(self.leds.count("The READY pattern"), 0)
+                self.leds.stop()
+                self.robot.kill()
+
+    def test_a_pattern_that_sends_a_very_long_line(self):
+        self.start(AIMING=self.answer_with("    file.write('9' * 50_000_000)\n"))
+
+        self.robot.type("AIMING")
+        self.leds.wait_for_text("The AIMING pattern sent colors that the strip can't show.")
+        self.switch_to("READY", 0, 127, 0)
+
     def test_a_pattern_that_answers_for_the_engine_does_not_stop_the_leds(self):
-        colors = b'"colors": [%s]' % b", ".join([b"[0, 0, 0]"] * 8)  # These are fine.
+        fine = b'"number": %d, "colors": [' + b", ".join([b"[0, 0, 0]"] * 8) + b"]"
         for answer in [
             b"5",
             b"{}",
             b"not JSON",
-            b"{%s}" % colors,
-            b'{%s, "error": 5}' % colors,
+            b"{%s}" % fine,
+            b'{%s, "error": 5}' % fine,
             b"\xff",
         ]:
             with self.subTest(answer=answer):
-                pattern = "import sys\n"
-                pattern += f"{DRAW}    frame = sys._getframe()\n"
-                pattern += "    while 'answers' not in frame.f_locals:\n        frame = frame.f_back\n"
-                pattern += "    file = frame.f_locals['answers']\n"
-                pattern += f"    file.buffer.write({answer!r} + b'\\n')\n"
-                pattern += "    file.flush()\n"
-                self.start(AIMING=pattern)
+                line = f"    file.buffer.write({answer!r}.replace(b'%d', b'%d' % number) + b'\\n')\n"
+                self.start(AIMING=self.answer_with(line))
 
                 self.robot.type("AIMING")
                 self.leds.wait_for_text("The AIMING pattern sent colors that the strip can't show.")
@@ -489,11 +519,15 @@ class PatternProcessTest(BrokenPatternBase):
                 self.robot.kill()
 
     def test_a_pattern_without_memory_is_recorded_and_the_other_modes_still_work(self):
-        self.start(AIMING=f"{DRAW}    raise MemoryError\n")
+        for error in ["MemoryError", "MemoryError('No memory left.')"]:
+            with self.subTest(error=error):
+                self.start(AIMING=f"{DRAW}    raise {error}\n")
 
-        self.switch_to("AIMING", *RED)
-        self.leds.wait_for_text("The AIMING pattern used too much memory.")
-        self.switch_to("READY", 0, 127, 0)
+                self.switch_to("AIMING", *RED)
+                self.leds.wait_for_text("The AIMING pattern used too much memory.")
+                self.switch_to("READY", 0, 127, 0)
+                self.leds.stop()
+                self.robot.kill()
 
     @unittest.skipUnless(sys.platform == "linux", "Only Linux can limit the memory.")
     def test_a_pattern_that_keeps_taking_memory_is_stopped(self):

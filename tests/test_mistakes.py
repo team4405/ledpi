@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from engine import Engine, Mistake, load_season
+from led_pi.settings import load_settings
 from tests.seasons import write_season
 
 LAYOUT = [
@@ -252,43 +253,13 @@ class MistakeTest(unittest.TestCase):
                 "modes.py",
                 "MODES = [AUTO]",
                 "The mode list has a mistake on line 1 of modes.py.",
-                "Python doesn't know the name 'AUTO'. If it is text, put quotes around it.",
+                "Use only plain numbers and text in quotes here.",
             ),
             (
                 "modes.py",
                 "MODES = ['AUTO', 5]",
                 "The mode list has a mistake in modes.py.",
                 "Each mode is a name in quotes. This one is 5.",
-            ),
-            (
-                "modes.py",
-                "exit()",
-                "The mode list has a mistake on line 1 of modes.py.",
-                "This file can't stop Python.",
-            ),
-            (
-                "modes.py",
-                "MODES = [{}[10**5000]]",
-                "The mode list has a mistake on line 1 of modes.py.",
-                "Python says: KeyError",
-            ),
-            (
-                "modes.py",
-                "None.leds",
-                "The mode list has a mistake on line 1 of modes.py.",
-                "This is None, so it has no 'leds'.\n",
-            ),
-            (
-                "modes.py",
-                "import numpy",
-                "The mode list has a mistake on line 1 of modes.py.",
-                "You can use only what Python comes with.",
-            ),
-            (
-                "modes.py",
-                "time.sleep(1)",
-                "The mode list has a mistake on line 1 of modes.py.",
-                "Python doesn't know the name 'time'. If it is text, put quotes around it.",
             ),
             (
                 "layout.py",
@@ -332,6 +303,44 @@ class MistakeTest(unittest.TestCase):
                 self.assertIn(words, str(caught.exception))
                 self.assertNotIn("draw", str(caught.exception))
 
+    def test_a_mistake_in_a_settings_file_gets_no_advice_about_drawing(self):
+        for source, words in [
+            ("ROBOT_ADDRESS = AUTO", "Python doesn't know the name 'AUTO'. If it is text, put quotes"),
+            ("exit()", "This file can't stop Python."),
+            ("{}[10**5000]", "Python says: KeyError"),
+            ("None.leds", "This is None, so it has no 'leds'.\n"),
+            ("import numpy", "You can use only what the simulator's Python has."),
+            ("time.sleep(1)", "Python doesn't know the name 'time'. If it is text, put quotes"),
+        ]:
+            with self.subTest(source=source):
+                (self.folder / "settings.py").write_text(source, encoding="utf-8")
+
+                with self.assertRaises(Mistake) as caught:
+                    load_settings(self.folder)
+
+                text = str(caught.exception)
+                self.assertIn("The settings file has a mistake on line 1 of settings.py.", text)
+                self.assertIn(words, text)
+                self.assertNotIn("draw", text)
+
+    def test_the_mode_list_is_read_and_never_run(self):
+        # The LED Pi program reads it as root, and importing a pattern would run the pattern.
+        made = self.folder / "made.txt"
+        write_season(self.folder, LAYOUT, {"AUTO": f"{DRAW}    pass\n"})
+        run = f"open({str(made)!r}, 'w')"
+        for source in [
+            "from season.patterns.auto import draw\nMODES = ['AUTO']\n",
+            f"MODES = ['AUTO']\n{run}\n",
+            f"MODES = ['AUTO', {run} and 'READY']\n",
+        ]:
+            with self.subTest(source=source):
+                (self.folder / "modes.py").write_text(source, encoding="utf-8")
+
+                with self.assertRaises(Mistake):
+                    load_season(self.folder)
+
+                self.assertFalse(made.exists())
+
     def test_the_layout_is_read_and_never_run(self):
         # The LED Pi program reads it as root, and a student lead can approve it.
         made = self.folder / "made.txt"
@@ -371,6 +380,17 @@ class MistakeTest(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertIn("mistake on line 1 of low_battery.py", self.message(source))
                 self.assertIn(words, self.message(source))
+
+    def test_an_object_that_would_never_draw(self):
+        call = "def __call__(self, strip, alliance, time):\n        strip.fill((0, 9, 0))\n"
+        for source, words in [
+            (f"class Painter:\n    {call}        yield\n", "Take yield out of it."),
+            (f"class Painter:\n    async {call}", "Take out the word async."),
+        ]:
+            with self.subTest(source=source):
+                message = self.message(f"{source}\n\ndraw = Painter()\n")
+                self.assertIn("mistake on line 2 of low_battery.py", message)
+                self.assertIn(words, message)
 
 
 if __name__ == "__main__":
