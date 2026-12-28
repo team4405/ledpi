@@ -6,11 +6,13 @@ import unittest
 from playwright.sync_api import expect
 
 from tests.simulator_page import (
+    CLIPBOARD,
     GREEN,
     OTHER_PATTERN,
     PATTERN,
     RED,
     REPO,
+    SLOW_CLIPBOARD,
     START_TIMEOUT,
     SimulatorPageTest,
 )
@@ -33,7 +35,7 @@ class DraftTest(SimulatorPageTest):
     def test_going_back_to_the_repos_version_asks_first(self):
         self.open_simulator()
         reset = self.page.get_by_role("button", name="Go back to the repo's version")
-        expect(reset).to_be_disabled()  # There is no draft yet.
+        expect(reset).to_be_hidden()  # There is no draft yet.
         self.edit("(0, 255, 0)", "(255, 0, 0)")
         question = self.page.get_by_role("dialog", name="Go back to the repo's version?")
 
@@ -54,7 +56,7 @@ class DraftTest(SimulatorPageTest):
         expect(question).to_be_hidden()
         expect(self.editor).to_have_value(PATTERN)
         expect(self.editor).to_be_focused()
-        expect(reset).to_be_disabled()
+        expect(reset).to_be_hidden()
         self.expect_strip([GREEN] * 8)
         self.reopen_simulator()
         expect(self.editor).to_have_value(PATTERN)
@@ -75,6 +77,86 @@ class DraftTest(SimulatorPageTest):
         self.choose("TELEOP")
 
         self.assertEqual(self.download(), ("teleop.py", OTHER_PATTERN.encode()))
+
+    def test_copy_pattern_copies_all_of_it(self):
+        self.context.add_init_script(CLIPBOARD)
+        self.open_simulator()
+        self.edit("(0, 255, 0)", "(255, 0, 0)")
+        copy = self.page.get_by_role("button", name="Copy pattern")
+        copied = self.page.get_by_role("status").and_(self.page.get_by_text("Copied."))
+
+        copy.click()
+
+        expect(copied).to_be_visible()
+        self.assertEqual(self.page.evaluate("copied"), RED_PATTERN)
+        self.edit("(255, 0, 0)", "(0, 0, 255)")
+        expect(copied).to_have_count(0)  # The clipboard has the old text.
+
+        self.choose("TELEOP")
+        copy.click()
+
+        expect(copied).to_be_visible()
+        self.assertEqual(self.page.evaluate("copied"), OTHER_PATTERN)
+        self.choose("AIMING")
+        expect(copied).to_have_count(0)
+
+    def test_a_copy_of_the_pattern_that_fails_says_what_to_do(self):
+        self.context.add_init_script(CLIPBOARD)
+        self.open_simulator()
+        self.page.evaluate(
+            """() => {
+                navigator.clipboard.writeText = async () => { throw new Error("Not allowed."); };
+            }"""
+        )
+
+        self.page.get_by_role("button", name="Copy pattern").click()
+
+        expect(self.page.get_by_text("Select the whole pattern and copy it")).to_be_visible()
+
+    def test_a_slow_copy_says_nothing_after_the_pattern_changes(self):
+        self.context.add_init_script(CLIPBOARD)
+        self.open_simulator()
+        for change in [
+            lambda: self.edit("(0, 255, 0)", "(255, 0, 0)"),
+            lambda: self.choose("TELEOP"),
+        ]:
+            self.page.evaluate(f"() => {{ {SLOW_CLIPBOARD} }}")
+            self.page.get_by_role("button", name="Copy pattern").click()
+            change()
+
+            self.page.evaluate(  # The page has handled it when the timer ends.
+                """async () => {
+                    copies[0].finish();
+                    await new Promise((done) => setTimeout(done));
+                }"""
+            )
+
+            expect(self.page.locator("#copy-status")).to_be_empty()
+
+    def test_copying_moves_nothing(self):
+        self.context.add_init_script(CLIPBOARD)
+        for width in [1280, 320]:
+            with self.subTest(width=width):
+                self.page.set_viewport_size({"width": width, "height": 800})
+                self.open_simulator()
+                self.edit("(0, 255, 0)", "(255, 0, 0)")
+                link = self.page.get_by_role("link", name="on GitHub")
+                before = self.find_place(link)
+
+                self.page.get_by_role("button", name="Copy pattern").click()
+
+                expect(self.page.get_by_text("Copied.")).to_be_visible()
+                self.assertEqual(self.find_place(link), before)
+                self.delete_draft()
+
+    def test_there_is_no_copy_pattern_button_if_the_browser_cannot_copy(self):
+        self.context.add_init_script(
+            "Object.defineProperty(navigator, 'clipboard', { value: undefined });"
+        )
+        self.open_simulator()
+
+        expect(self.page.get_by_role("button", name="Download")).to_be_visible()
+        expect(self.page.get_by_role("button", name="Copy pattern")).to_be_hidden()
 
     def test_the_github_link_opens_the_page_of_the_pattern_being_edited(self):
         # Each season repo changes this name.
@@ -106,11 +188,11 @@ class DraftTest(SimulatorPageTest):
                 self.reopen_simulator()
 
                 expect(self.editor).to_have_value(PATTERN.replace(line, wrong))
-                expect(self.message).to_contain_text(problem, timeout=15_000)
+                expect(self.mistake).to_contain_text(problem, timeout=15_000)
                 self.expect_strip([RED] * 8, timeout=START_TIMEOUT / 1000)
                 self.edit(wrong, line)
                 self.expect_strip([GREEN] * 8)
-                expect(self.message).to_be_empty()
+                expect(self.mistake).to_be_empty()
 
     def test_a_stuck_draft_can_be_changed_or_deleted_after_opening_the_page_again(self):
         self.open_simulator()
@@ -121,12 +203,12 @@ class DraftTest(SimulatorPageTest):
         # The editor works even before the page notices that Python is stuck.
         expect(self.editor).to_have_value(stuck_pattern)
         self.editor.fill(stuck_pattern + "# Still thinking")
-        expect(self.message).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
+        expect(self.mistake).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
         self.delete_draft()
 
         expect(self.editor).to_have_value(PATTERN)
         self.expect_strip([GREEN] * 8, timeout=START_TIMEOUT / 1000)
-        expect(self.message).to_be_empty()
+        expect(self.mistake).to_be_empty()
 
     def test_a_draft_stays_when_the_repos_version_changes(self):
         self.open_simulator()
@@ -158,7 +240,7 @@ class DraftTest(SimulatorPageTest):
         self.reopen_simulator()
 
         expect(self.editor).to_have_value(RED_PATTERN)
-        expect(self.page.get_by_role("button", name="Go back")).to_be_disabled()
+        expect(self.page.get_by_role("button", name="Go back")).to_be_hidden()
 
         self.pattern_file.write_text(OTHER_PATTERN, encoding="utf-8")
         self.reopen_simulator()

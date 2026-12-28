@@ -10,11 +10,11 @@ from tests.simulator_page import REPO, START_TIMEOUT, SimulatorPageTest
 from tests.test_guides import find_places
 from tests.test_simulator import LONG_LAYOUT
 
-# Each part of the help, and the sentence that always shows above it.
+# Each part of the help, and some words about it that always show.
 HELP = {
-    "Getting started": "Pick a mode, change its pattern and watch the strip.",
-    "Alliance and Show": "Use Alliance and Show to see what else the strip can show.",
-    "Current and flashing": "The limits on current and flashing keep people and hardware safe.",
+    "Getting started": "pick a mode, change its pattern and watch the strip",
+    "Alliance and Show": "what else the strip can show",
+    "Current and flashing": "limits that keep people and hardware safe",
     "Drafts and handing in": "Your team gets your pattern only after you hand it in.",
 }
 
@@ -132,7 +132,7 @@ class HelpTest(SimulatorPageTest):
         self.open_simulator()
         reset = self.page.get_by_role("button", name="Go back to the repo's version")
         self.open_and_close_all()
-        expect(reset).to_be_disabled()  # There is still no draft.
+        expect(reset).to_be_hidden()  # There is still no draft.
         self.edit("fill(COLOR)\n    strip", "fill((time * 50 % 255, 0, 0))\n    strip")
         draft = self.editor.input_value()
         self.wait_until_the_strip_moves()
@@ -140,7 +140,7 @@ class HelpTest(SimulatorPageTest):
         self.open_and_close_all(after_each=self.wait_until_the_strip_moves)
 
         expect(self.editor).to_have_value(draft)
-        expect(reset).to_be_enabled()
+        expect(reset).to_be_visible()
         self.reopen_simulator()
         expect(self.editor).to_have_value(draft)
 
@@ -157,34 +157,30 @@ class HelpTest(SimulatorPageTest):
             timeout=5000,
         )
 
-    def test_opening_the_help_beside_the_controls_leaves_them_as_they_are(self):
-        # In any usual font, the help fits beside Show, but all three controls don't fit in one row.
-        self.page.set_viewport_size({"width": 1150, "height": 800})
+    def test_opening_the_help_beside_the_editor_leaves_what_it_is_about_in_place(self):
+        self.page.set_viewport_size({"width": 1280, "height": 800})
         self.open_simulator()
-        controls = self.page.get_by_role("group").and_(self.page.locator("fieldset"))
-        before = [control.bounding_box() for control in controls.all()]
-        self.assertEqual(len(before), 3)
-        show = before[-1]
-        box = self.help("Alliance and Show").bounding_box()
-        self.assertGreater(box["x"], show["x"] + show["width"])
-        self.assertLess(box["y"], show["y"] + show["height"])
+        parts = [*self.page.locator("fieldset").all(), self.page.locator(".robot"), self.editor]
+        self.assertEqual(len(parts), 5)
+        before = [self.find_place(part) for part in parts]
 
-        self.open_help("Alliance and Show")
+        for title in ["Alliance and Show", "Current and flashing", "Drafts and handing in"]:
+            self.open_help(title)
 
-        self.assertEqual([control.bounding_box() for control in controls.all()], before)
+        self.assertEqual([self.find_place(part) for part in parts], before)
 
     def test_the_first_change_in_the_help_works(self):
         # Longer than the starter's own strip, because a season can have more LEDs.
         self.open_simulator(layout=[LONG_LAYOUT[0], {**LONG_LAYOUT[1], "leds": 164}])
         first_change = self.open_help("Getting started").locator("pre")
         self.editor.fill("")
-        expect(self.message).to_contain_text("mistake", timeout=5000)
+        expect(self.mistake).to_contain_text("mistake", timeout=5000)
 
         self.editor.fill(first_change.inner_text())
 
         purple = (60, 0, 60)
         self.expect_strip([purple] * 180)
-        expect(self.message).to_be_empty()
+        expect(self.mistake).to_be_empty()
         expect(self.limit_message).to_be_empty()
 
     def test_the_numbers_in_the_help_are_the_limits(self):

@@ -65,16 +65,16 @@ class SimulatorTest(SimulatorPageTest):
         self.open_simulator()
         self.choose("Blue")
         self.edit("(0, 255, 0)", "(0, 255, 0")
-        expect(self.message).to_contain_text("The AIMING pattern has a mistake")
+        expect(self.mistake).to_contain_text("The AIMING pattern has a mistake")
 
         self.choose("TELEOP")
 
-        expect(self.message).to_be_empty()
+        expect(self.mistake).to_be_empty()
         self.expect_strip([BLUE] * 8)
 
         self.choose("AIMING")
 
-        expect(self.message).to_contain_text("The AIMING pattern has a mistake")
+        expect(self.mistake).to_contain_text("The AIMING pattern has a mistake")
         self.expect_strip([BLUE] * 8)
 
     def test_a_pattern_is_tried_again_only_when_the_mode_changes(self):
@@ -85,18 +85,18 @@ class SimulatorTest(SimulatorPageTest):
 
         self.choose("Red")
         self.expect_strip([RED] * 8)
-        expect(self.message).to_contain_text("Python doesn't know the name 'oops'.")
+        expect(self.mistake).to_contain_text("Python doesn't know the name 'oops'.")
         self.choose("Blue")
 
         # The strip on the robot does the same. It can't tell that this alliance is fine.
         self.expect_strip([BLUE] * 8)
-        expect(self.message).to_contain_text("Python doesn't know the name 'oops'.")
+        expect(self.mistake).to_contain_text("Python doesn't know the name 'oops'.")
 
         self.choose("TELEOP")
         self.choose("AIMING")
 
         self.expect_strip([DARK] * 3 + [GREEN] * 5)
-        expect(self.message).to_be_empty()
+        expect(self.mistake).to_be_empty()
 
     def test_the_built_in_patterns_can_be_shown(self):
         # Stop the page's clock halfway up the slow white pulse.
@@ -141,15 +141,15 @@ class SimulatorTest(SimulatorPageTest):
         self.open_simulator()
         self.edit("(0, 255, 0)", "(0, 255)")
         mistake = "The AIMING pattern has a mistake on line 5 of aiming.py."
-        expect(self.message).to_contain_text(mistake)
+        expect(self.mistake).to_contain_text(mistake)
 
         for name in ["Robot disconnected", "Section test"]:
             with self.subTest(show=name):
                 self.choose(name)
-                expect(self.message).to_be_empty()
+                expect(self.mistake).to_be_empty()
 
                 self.choose("The mode's pattern")
-                expect(self.message).to_contain_text(mistake)
+                expect(self.mistake).to_contain_text(mistake)
                 self.expect_strip([RED] * 8)
 
     def test_the_estimated_current_and_a_message_show_what_a_pattern_costs(self):
@@ -221,21 +221,21 @@ class SimulatorTest(SimulatorPageTest):
 
         self.edit('strip["ring"].fill(COLOR)', "while True: pass")
 
-        expect(self.message).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
+        expect(self.mistake).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
         expect(self.limit_message).to_be_empty()
         expect(self.page.locator("#current")).to_be_empty()
 
     def test_a_pattern_that_is_stuck_when_the_page_opens_shows_the_fallback(self):
         self.open_simulator(pattern="while True: pass")
 
-        expect(self.message).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
+        expect(self.mistake).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
         self.expect_strip([RED] * 8, timeout=START_TIMEOUT / 1000)
 
     def test_the_limit_message_does_not_blame_a_pattern_for_the_fallback(self):
         self.open_simulator(pattern="oops", layout=[{**LAYOUT[1], "leds": 200}])
 
         expect(self.limit_message).to_contain_text("The alliance color needs 2.20 A.")
-        expect(self.message).to_contain_text("The AIMING pattern has a mistake")
+        expect(self.mistake).to_contain_text("The AIMING pattern has a mistake")
 
     def test_the_drawing_is_brighter_than_the_colors_it_shows(self):
         self.open_simulator()
@@ -381,29 +381,32 @@ for name in sorted(sys.stdlib_module_names - {"antigravity", "this"}):
 
         self.edit('strip["side"].fill(COLOR)', 'strip["side"].fill(COLOUR)')
 
-        expect(self.message).to_contain_text(
-            "The AIMING pattern has a mistake on line 6 of aiming.py. "
+        expect(self.mistake).to_contain_text(
+            "The AIMING pattern has a mistake on line 6 of aiming.py."
+        )
+        expect(self.mistake).to_contain_text('strip["side"].fill(COLOUR)')
+        expect(self.mistake).to_contain_text(
+            "Python doesn't know the name 'COLOUR'. Did you mean 'COLOR'?"
+        )
+        expect(self.mistake).to_contain_text(
             "The strip shows the alliance color. Fix the pattern, "
             "or pick another mode and come back to try again."
         )
-        expect(self.message).to_contain_text('strip["side"].fill(COLOUR)')
-        expect(self.message).to_contain_text(
-            "Python doesn't know the name 'COLOUR'. Did you mean 'COLOR'?"
-        )
+        expect(self.message).to_be_empty()  # The simulator itself is fine.
         self.expect_strip([RED] * 8)
 
         self.edit("COLOUR", "(0, 0, 255)")
 
         self.expect_strip([GREEN] * 3 + [BLUE] * 5)
-        expect(self.message).to_be_empty()
+        expect(self.mistake).to_be_empty()
 
     def test_code_that_python_cannot_read_shows_a_message(self):
         self.open_simulator()
 
         self.edit("(0, 255, 0)", "(0, 255, 0")
 
-        expect(self.message).to_contain_text("The AIMING pattern has a mistake")
-        expect(self.message).to_contain_text("A bracket on this line is never closed.")
+        expect(self.mistake).to_contain_text("The AIMING pattern has a mistake")
+        expect(self.mistake).to_contain_text("A bracket on this line is never closed.")
 
     def test_a_mistake_already_in_the_file_can_be_fixed_on_the_page(self):
         broken = PATTERN.replace("(0, 255, 0)", "(0, 255, 0")
@@ -411,20 +414,20 @@ for name in sorted(sys.stdlib_module_names - {"antigravity", "this"}):
         self.open_simulator(pattern=broken)
 
         expect(self.editor).to_have_value(broken)
-        expect(self.message).to_contain_text("The AIMING pattern has a mistake")
-        expect(self.message).to_contain_text("A bracket on this line is never closed.")
+        expect(self.mistake).to_contain_text("The AIMING pattern has a mistake")
+        expect(self.mistake).to_contain_text("A bracket on this line is never closed.")
 
         self.edit("(0, 255, 0", "(0, 255, 0)")
 
         self.expect_strip([GREEN] * 8)
-        expect(self.message).to_be_empty()
+        expect(self.mistake).to_be_empty()
 
     def test_a_pattern_cannot_stop_the_page_by_exiting(self):
         self.open_simulator()
 
         self.edit('strip["ring"].fill(COLOR)', "exit()")
 
-        expect(self.message).to_contain_text("The AIMING pattern has a mistake")
+        expect(self.mistake).to_contain_text("The AIMING pattern has a mistake")
 
         self.edit("exit()", 'strip["ring"].fill((255, 0, 0))')
 
@@ -443,13 +446,13 @@ for name in sorted(sys.stdlib_module_names - {"antigravity", "this"}):
 
                 self.edit(good, crash)
 
-                expect(self.message).to_contain_text("The AIMING pattern made Python stop.")
-                expect(self.message).to_contain_text(reason)
+                expect(self.mistake).to_contain_text("The AIMING pattern made Python stop.")
+                expect(self.mistake).to_contain_text(reason)
                 self.expect_strip([RED] * 8, timeout=START_TIMEOUT / 1000)
                 expect(self.editor).to_have_value(PATTERN.replace(good, crash))
                 self.edit(crash, good)
                 self.expect_strip([GREEN] * 8)
-                expect(self.message).to_be_empty()
+                expect(self.mistake).to_be_empty()
 
     def test_a_loop_that_never_ends_shows_a_message_and_can_be_fixed(self):
         self.open_simulator()
@@ -457,21 +460,21 @@ for name in sorted(sys.stdlib_module_names - {"antigravity", "this"}):
 
         self.edit('strip["ring"].fill(COLOR)', 'while True: strip["ring"].fill(COLOR)')
 
-        expect(self.message).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
+        expect(self.mistake).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
         self.expect_strip([RED] * 8, timeout=START_TIMEOUT / 1000)
 
         self.choose("Blue")
         self.expect_strip([BLUE] * 8)
         self.choose("Section test")
-        expect(self.message).to_be_empty()
+        expect(self.mistake).to_be_empty()
         self.choose("The mode's pattern")
         self.expect_strip([BLUE] * 8)
-        expect(self.message).to_contain_text("The AIMING pattern took too long.")
+        expect(self.mistake).to_contain_text("The AIMING pattern took too long.")
 
         self.edit("while True: ", "")
         self.edit("(0, 255, 0)", "(255, 0, 0)")
 
-        expect(self.message).to_be_empty(timeout=START_TIMEOUT)
+        expect(self.mistake).to_be_empty(timeout=START_TIMEOUT)
         self.expect_strip([RED] * 8)
 
     def test_the_strip_is_dark_from_a_stop_until_the_next_frame(self):
@@ -496,14 +499,15 @@ for name in sorted(sys.stdlib_module_names - {"antigravity", "this"}):
             self.assertEqual(self.recorded_frames(), [[DARK] * 8, [RED] * 8])
 
     def record_frames(self, words):
-        """Record each new frame in the drawing, from the moment the message has these words."""
+        """Record each new frame in the drawing, from the moment a message has these words."""
         self.page.evaluate(
             """words => {
                 window.recorder?.disconnect();
                 window.frames = [];
                 let started = false;
                 window.recorder = new MutationObserver(() => {
-                    started ||= document.querySelector("#message").textContent.includes(words);
+                    started ||= ["#message", "#mistake"].some(
+                        (area) => document.querySelector(area).textContent.includes(words));
                     if (!started) return;
                     const leds = [...document.querySelectorAll(".led")];
                     const frame = leds.map((led) => getComputedStyle(led).backgroundColor);
@@ -542,6 +546,44 @@ for name in sorted(sys.stdlib_module_names - {"antigravity", "this"}):
         expect(self.message).to_be_empty()
         self.choose("The mode's pattern")
         self.expect_strip([GREEN] * 8)
+
+    def test_a_stuck_pattern_is_not_blamed_on_the_mode_that_is_open_by_then(self):
+        self.page.add_init_script(
+            """
+            const send = Worker.prototype.postMessage;
+            Worker.prototype.postMessage = function (data) {
+                window.askedSource = data.request.source;
+                send.call(this, data);
+            };
+            """
+        )
+        self.open_simulator()
+        self.edit("def draw", "while True: pass\ndef draw")
+        self.page.wait_for_function("window.askedSource?.includes('while True')")
+
+        self.choose("TELEOP")
+
+        expect(self.message).to_have_text("Python stopped. Starting it again.", timeout=15_000)
+        expect(self.mistake).to_be_empty()
+        self.expect_strip([RED] * 8, timeout=START_TIMEOUT / 1000)
+        expect(self.message).to_be_empty()
+        self.choose("AIMING")
+        expect(self.mistake).to_contain_text("The AIMING pattern took too long.")
+
+    def test_a_mistake_goes_away_with_its_mode_even_while_python_starts_again(self):
+        self.open_simulator()
+        starts = []
+        self.context.route("**/worker.js", starts.append)  # Python waits until the test goes on.
+        self.edit("def draw", "while True: pass\ndef draw")
+        expect(self.mistake).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
+
+        self.choose("TELEOP")
+
+        expect(self.mistake).to_be_empty()
+        self.assertEqual(self.strip(), [DARK] * 8)
+        self.assertEqual(len(starts), 1)
+        starts[0].continue_()
+        self.expect_strip([RED] * 8, timeout=START_TIMEOUT / 1000)
 
     def test_a_missing_file_shows_a_message(self):
         self.page.context.route("**/engine/engine.py", lambda route: route.fulfill(status=404))

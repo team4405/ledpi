@@ -1,4 +1,4 @@
-"""Tests for the glossary under the editor. They try its examples in a real browser."""
+"""Tests for the glossary under the strip and the editor. They try its examples in a real browser."""
 
 import re
 import unittest
@@ -10,7 +10,15 @@ from engine.strip import Section, Strip
 from season_check import check_season
 from season_check.java_file import JAVA_FILE
 from tests.seasons import write_season
-from tests.simulator_page import BLUE, GREEN, REPO, START_TIMEOUT, SimulatorPageTest
+from tests.simulator_page import (
+    BLUE,
+    CLIPBOARD,
+    GREEN,
+    REPO,
+    SLOW_CLIPBOARD,
+    START_TIMEOUT,
+    SimulatorPageTest,
+)
 
 # The rows that aren't about a helper.
 OTHER_ROWS = {"strip", "alliance", "time", "Colors"}
@@ -37,23 +45,6 @@ def find_helpers(drawable):
         for name, helper in getmembers(drawable, callable)
         if not name.startswith("_")
     }
-
-
-# Takes the place of the computer's own clipboard, which the tests must not need or change.
-CLIPBOARD = """
-Object.defineProperty(navigator, "clipboard", {
-    value: { writeText: async (text) => { window.copied = text; } },
-    configurable: true,
-});
-"""
-
-# Each copy waits until the test ends it.
-SLOW_CLIPBOARD = """
-window.copies = [];
-navigator.clipboard.writeText = () => new Promise((finish, fail) => {
-    copies.push({ finish, fail });
-});
-"""
 
 
 class GlossaryTest(SimulatorPageTest):
@@ -99,6 +90,20 @@ class GlossaryTest(SimulatorPageTest):
             with self.subTest(drawable=drawable.__name__):
                 self.assertEqual(found, find_helpers(drawable))
 
+    def test_the_helpers_and_the_rest_are_in_two_groups_with_names(self):
+        self.open_simulator()
+        for title, wanted in [
+            ("Strip helpers", find_helpers(Strip).keys()),
+            ("Parts of a pattern", OTHER_ROWS),
+        ]:
+            with self.subTest(group=title):
+                heading = self.page.get_by_role("heading", name=title, exact=True)
+                group = self.page.locator(".groups > div").filter(has=heading)
+
+                found = group.locator("summary > :first-child").all_inner_texts()
+
+                self.assertEqual(sorted(found), sorted(wanted))
+
     def test_the_table_in_the_readme_has_every_helper_with_its_options_and_normal_values(self):
         readme = (REPO / "README.md").read_text(encoding="utf-8")
         table = readme.partition("\n| Helper | What it does |\n")[2].partition("\n\n")[0]
@@ -125,7 +130,7 @@ class GlossaryTest(SimulatorPageTest):
                     arg="rgb({}, {}, {})".format(*DARK_BLUE),
                     timeout=5000,
                 )
-                expect(self.message).to_be_empty()
+                expect(self.mistake).to_be_empty()
                 expect(self.limit_message).to_be_empty()
 
     def test_the_check_finds_nothing_wrong_with_the_examples(self):
@@ -172,7 +177,7 @@ class GlossaryTest(SimulatorPageTest):
 
                 self.expect_copied(row)
                 expect(self.editor).to_have_value(draft)
-                expect(reset).to_be_enabled(enabled=draft != PATTERN)  # Only with a draft.
+                expect(reset).to_be_visible(visible=draft != PATTERN)  # Only with a draft.
         self.reopen_simulator()
         expect(self.editor).to_have_value(draft)
 

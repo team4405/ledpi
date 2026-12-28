@@ -3,6 +3,7 @@
 // A pattern's draft shows until the student goes back to the repo's version, even
 // if that version changes. A pattern without a draft shows the repo's version.
 
+import { CAN_COPY, startCopyButton } from "./copy.js";
 import { followOtherPages, readDraft, writeDraft } from "./drafts.js";
 import { IS_KEPT_COPY } from "./offline.js";
 import { pageOnGitHub } from "./repo.js";
@@ -15,6 +16,8 @@ const editorLabel = document.querySelector("#editor-label");
 const editorNote = document.querySelector("#editor-note");
 const draftWarning = document.querySelector("#draft-warning");
 const download = document.querySelector("#download");
+const copy = document.querySelector("#copy");
+const copyStatus = document.querySelector("#copy-status");
 const github = document.querySelector("#github");
 const reset = document.querySelector("#reset");
 const resetQuestion = document.querySelector("#reset-question");
@@ -73,6 +76,7 @@ export function startEditor(repoPatterns, modes) {
   let shown; // The chosen mode's pattern.
   let running; // The code to run. It follows the editor after a pause in typing.
   let typing;
+  const clearCopied = startCopyButton(copy, copyStatus, () => editor.value, "pattern");
 
   const setDraft = (pattern, draft) => {
     pattern.draft = draft;
@@ -90,7 +94,7 @@ export function startEditor(repoPatterns, modes) {
   };
 
   const showDraftState = () => {
-    reset.disabled = !shown.draft;
+    reset.hidden = !shown.draft; // There is nothing to go back from.
     editorNote.textContent = shown.kept ? DRAFTS_ARE_KEPT : "";
     // Screen readers read the warning when it changes, so change it only when needed.
     const warning = findWarning(shown);
@@ -98,6 +102,7 @@ export function startEditor(repoPatterns, modes) {
   };
 
   const showPattern = () => {
+    clearCopied();
     clearTimeout(typing);
     running = shown.draft?.source ?? shown.repoVersion;
     editor.value = running;
@@ -114,6 +119,7 @@ export function startEditor(repoPatterns, modes) {
   };
 
   const followTyping = () => {
+    clearCopied();
     const source = editor.value;
     const base = shown.draft?.base ?? shown.repoVersion;
     setDraft(shown, isRepoVersion(shown, source) ? null : { base, source });
@@ -170,6 +176,8 @@ export function startEditor(repoPatterns, modes) {
   followOtherPages(followOtherPage);
   editor.disabled = false;
   download.disabled = false;
+  copy.disabled = false;
+  copy.hidden = !CAN_COPY;
 
   return { read: () => ({ mode, source: running }), setRepoVersion };
 }

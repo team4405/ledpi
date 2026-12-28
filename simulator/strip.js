@@ -45,6 +45,23 @@ function findNameMove({ namePoint: [x, y], runs }, [middleX, middleY]) {
   return [0, 0]; // A ring's name stays in its center.
 }
 
+/** Move each name that is over another one down, until it is under it. */
+function spreadNames(labels) {
+  const placed = [];
+  for (const label of labels) {
+    label.style.marginBlockStart = "";
+    const { left, right, top, bottom } = label.getBoundingClientRect();
+    let down = 0;
+    for (const other of placed.toSorted((one, two) => one.top - two.top)) {
+      const isBeside = right <= other.left || left >= other.right;
+      const isAboveOrBelow = bottom + down <= other.top || top + down >= other.bottom;
+      if (!isBeside && !isAboveOrBelow) down = other.bottom - top;
+    }
+    label.style.marginBlockStart = `${down}px`;
+    placed.push({ left, right, top: top + down, bottom: bottom + down });
+  }
+}
+
 /**
  * Draw every LED in the layout, all dark.
  *
@@ -61,6 +78,7 @@ export function drawStrip(drawing, layout) {
   const width = right - left + largest;
   const height = high - low + largest;
   drawing.style.aspectRatio = `${width} / ${height}`;
+  drawing.style.setProperty("--ratio", width / height); // The stylesheet limits its height.
 
   const put = (element, [x, y]) => {
     element.style.left = `${(100 * (x - left + largest / 2)) / width}%`;
@@ -92,7 +110,7 @@ export function drawStrip(drawing, layout) {
 
     group.append(...lights, label);
     drawing.append(group);
-    return { name, group, lights };
+    return { name, group, lights, label };
   });
 
   const paint = (colors = all.map(() => [0, 0, 0])) => {
@@ -110,5 +128,8 @@ export function drawStrip(drawing, layout) {
     }
   };
   paint();
+  // A smaller drawing has less room between the names, but they keep their size.
+  const labels = sections.map(({ label }) => label);
+  new ResizeObserver(() => spreadNames(labels)).observe(drawing);
   return paint;
 }

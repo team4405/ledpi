@@ -102,7 +102,7 @@ All three limits are in `engine/limits.py`. Only a mentor changes them. A patter
 
 ### If your pattern has a mistake
 
-The strip shows the plain alliance color, and the other modes still work. The simulator shows a message that names the pattern and the line. Fix that line, and your pattern comes back.
+The strip shows the plain alliance color, and the other modes still work. Under the pattern, the simulator shows a message that names the pattern and the line. Fix that line, and your pattern comes back.
 
 A pattern that never ends, or that makes Python stop, takes longer to notice. Then the message names only the pattern.
 

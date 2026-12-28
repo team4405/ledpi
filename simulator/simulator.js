@@ -1,5 +1,6 @@
 // The page: the controls, and a drawing of the strip that follows them and the editor.
 
+import { CAN_COPY, startCopyButton } from "./copy.js";
 import { showCurrentIn } from "./current.js";
 import { startEditor } from "./editor.js";
 import { ON_LAPTOP, followFiles } from "./laptop.js";
@@ -18,6 +19,8 @@ const SHOWS = {
   "section-test": { source: null, sectionTest: true },
 };
 
+const RESTARTING = "Python stopped. Starting it again.";
+
 const modes = document.querySelector("#modes");
 const alliances = document.querySelector("#alliances");
 const shows = document.querySelector("#shows");
@@ -31,6 +34,7 @@ const filesWarning = document.querySelector("#files-warning");
 const offlineNote = document.querySelector("#offline-note");
 const messageText = document.querySelector("#message-text");
 const messageDetails = document.querySelector("#message-details");
+const mistakeArea = document.querySelector("#mistake");
 
 function showMessage(text, details = "") {
   // Screen readers read this area when it changes, so change it only when needed.
@@ -63,11 +67,27 @@ function explainStop(mode, { stopped, reason }) {
   };
 }
 
-function showMistake({ title, details }) {
-  showMessage(
-    `${title} The strip shows the alliance color. ` +
-      "Fix the pattern, or pick another mode and come back to try again.",
-    details,
+/** Show a mistake in the pattern, right under the editor. Without one, clear that place. */
+function showMistake(mistake) {
+  const parts = mistake
+    ? [
+        ["p", mistake.title],
+        ["pre", mistake.details],
+        [
+          "p",
+          "The strip shows the alliance color. " +
+            "Fix the pattern, or pick another mode and come back to try again.",
+        ],
+      ].filter(([, text]) => text)
+    : [];
+  // Screen readers read this area too, so change it only when needed.
+  if (mistakeArea.textContent === parts.map(([, text]) => text).join("")) return;
+  mistakeArea.replaceChildren(
+    ...parts.map(([tag, text]) => {
+      const part = document.createElement(tag);
+      part.textContent = text;
+      return part;
+    }),
   );
 }
 
@@ -97,34 +117,20 @@ function showSectionExample([{ name }]) {
 
 /** Give each example in the glossary a button that copies it, with its first spaces. */
 function addCopyButtons() {
-  if (!navigator.clipboard) return;
-  let status; // The message of the last row that was clicked. Only this one says something.
-  let clicks = 0;
+  if (!CAN_COPY) return;
   for (const example of document.querySelectorAll(".glossary pre")) {
     const name = example.closest("details").querySelector("summary > :first-child").textContent;
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = "Copy";
     button.setAttribute("aria-label", `Copy the ${name} example`);
-    const ownStatus = document.createElement("span");
-    ownStatus.setAttribute("role", "status");
-
-    button.addEventListener("click", async () => {
-      const click = ++clicks;
-      if (status) status.textContent = "";
-      status = ownStatus;
-      let words = "Copied.";
-      try {
-        await navigator.clipboard.writeText(example.textContent);
-      } catch {
-        words = "That didn't work. Select the whole example and copy it by hand.";
-      }
-      if (click === clicks) ownStatus.textContent = words;
-    });
+    const status = document.createElement("span");
+    status.setAttribute("role", "status");
+    startCopyButton(button, status, () => example.textContent, "example");
 
     const actions = document.createElement("div");
     actions.className = "actions";
-    actions.append(button, ownStatus);
+    actions.append(button, status);
     example.after(actions);
   }
 }
@@ -166,13 +172,16 @@ async function showFrames(python, readEditor, { paint, showCurrent }) {
       showCurrent();
     }
     if (answer.stopped && choice.source === null) {
-      showMessage("Python stopped. Starting it again."); // No pattern was running.
+      showMistake(); // No pattern was running.
+      showMessage(RESTARTING);
       python = await startPython();
       continue;
     }
     if (answer.stopped) {
       mistake = explainStop(choice.mode, answer);
-      showMistake(mistake);
+      // Another mode's pattern can be in the editor by now. This one isn't its mistake.
+      if (readEditor().mode === choice.mode) showMistake(mistake);
+      else showMessage(RESTARTING);
       python = await startPython();
       await python.giveUp(choice.mode, choice.source);
       continue;
@@ -181,8 +190,8 @@ async function showFrames(python, readEditor, { paint, showCurrent }) {
     paint(answer.colors);
     showCurrent(answer, JSON.stringify([choice, answer.fallback]));
     if (answer.error) mistake = readMistake(answer.error);
-    if (answer.fallback) showMistake(mistake);
-    else showMessage("");
+    showMistake(answer.fallback && mistake);
+    showMessage("");
   }
 }
 
@@ -196,6 +205,8 @@ async function run() {
   buildModes(patterns);
   showSectionExample(layout);
   const patternEditor = startEditor(patterns, modes);
+  // The next frame can take a while, if Python is starting again.
+  modes.addEventListener("change", () => showMistake());
   if (ON_LAPTOP) {
     followFiles(patterns.map(({ path }) => path), patternEditor.setRepoVersion).catch(() => {
       filesWarning.textContent =
@@ -221,5 +232,6 @@ try {
   const advice = editor.disabled
     ? "Reload the page to try again."
     : "Download your pattern to be safe, then reload the page.";
+  showMistake();
   showMessage(`The simulator stopped working. ${advice}`, error.message);
 }

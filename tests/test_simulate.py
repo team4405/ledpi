@@ -134,11 +134,11 @@ class SimulateTest(SimulatorPageTest):
         self.open_with_command()
 
         self.pattern_file.write_text("while True: pass", encoding="utf-8")
-        expect(self.message).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
+        expect(self.mistake).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
 
         self.pattern_file.write_text(PATTERN, encoding="utf-8")
         self.expect_strip([GREEN] * 8, timeout=START_TIMEOUT / 1000)
-        expect(self.message).to_be_empty()
+        expect(self.mistake).to_be_empty()
 
     def test_saving_a_file_never_replaces_a_draft(self):
         self.open_with_command()

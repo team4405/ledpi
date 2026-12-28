@@ -47,7 +47,7 @@ If you see a message about the limit, the strip is too bright, so it gets dimmed
 
 Everyone makes mistakes in code. See what one looks like, so you know what to do.
 
-1. Delete the `)` at the end of the last line. The strip shows only the alliance color. Above it, you see `The TELEOP pattern has a mistake on line 8 of teleop.py.` and `A bracket on this line is never closed.`
+1. Delete the `)` at the end of the last line. The strip shows only the alliance color. Under the box, you see `The TELEOP pattern has a mistake on line 8 of teleop.py.` and `A bracket on this line is never closed.`
 2. Put the `)` back. The message goes away, and your pattern shows again.
 
 ## Hand it in
@@ -57,25 +57,23 @@ Your change is only in your browser so far. It is a **draft**. Now you propose i
 1. In the same browser, open [GitHub](https://github.com/login) in a new tab. You see a page to sign in. If you are signed in already, you see your home page.
 2. Sign in, if you aren't yet. You see your GitHub home page.
 3. Go back to the simulator's tab. You see your pattern.
-4. Click in the box with your pattern. You see the cursor blink in it.
-5. Press Ctrl+A, or Command+A on a Mac. The whole pattern is marked.
-6. Press Ctrl+C, or Command+C on a Mac. This copies it, and nothing changes on the page.
-7. Click **Open teleop.py on GitHub (new tab)**. You see the team's version of the file, on GitHub.
-8. Click the pencil button above the file. The file opens in an editor.
+4. Under the box with your pattern, click **Copy pattern**. You see `Copied.` If you don't, click in the box, press Ctrl+A and then Ctrl+C. On a Mac, press Command+A and then Command+C.
+5. Click **Open teleop.py on GitHub (new tab)**. You see the team's version of the file, on GitHub.
+6. Click the pencil button above the file. The file opens in an editor.
 
    You may see a page that says you need a fork first. A **fork** is your own copy of the repo. Click **Fork this repository**, and then the editor opens. This is normal if you can't change the team's repo yourself.
-9. Click in the text. You see the cursor blink in it.
-10. Press Ctrl+A, or Command+A on a Mac. The whole file is marked.
-11. Press Ctrl+V, or Command+V on a Mac. You see only your own pattern.
-12. Click **Commit changes...** above the editor. A small window opens.
-13. In **Commit message**, write what you changed, such as `Add a yellow ring to TELEOP`. You see your message in the box.
+7. Click in the text. You see the cursor blink in it.
+8. Press Ctrl+A, or Command+A on a Mac. The whole file is marked.
+9. Press Ctrl+V, or Command+V on a Mac. You see only your own pattern.
+10. Click **Commit changes...** above the editor. A small window opens.
+11. In **Commit message**, write what you changed, such as `Add a yellow ring to TELEOP`. You see your message in the box.
 
     Everyone on the internet can read it, so don't write names or your team's plans. If GitHub lets you choose an email address too, pick the one that ends in `noreply.github.com`. It hides your real address.
-14. If the window asks where to commit, pick the choice that makes a new branch and starts a pull request. You see that this choice is marked. A **branch** is a separate line of changes. With a fork, there is no such question.
-15. Click **Propose changes**. You see a page that compares your version with the team's. Red lines go away, and green lines are new.
-16. If you see no box for a description yet, click **Create pull request**. Now you see boxes for a title and a description.
-17. In the description, write what people should see on the strip, and for which alliance. You see your text in the box.
-18. Click **Create pull request** under the description. You see the page of your pull request, with a number such as `#12`.
+12. If the window asks where to commit, pick the choice that makes a new branch and starts a pull request. You see that this choice is marked. A **branch** is a separate line of changes. With a fork, there is no such question.
+13. Click **Propose changes**. You see a page that compares your version with the team's. Red lines go away, and green lines are new.
+14. If you see no box for a description yet, click **Create pull request**. Now you see boxes for a title and a description.
+15. In the description, write what people should see on the strip, and for which alliance. You see your text in the box.
+16. Click **Create pull request** under the description. You see the page of your pull request, with a number such as `#12`.
 
 You have handed in your first pattern.
 
@@ -95,7 +93,7 @@ Don't make a second pull request. Change the one that you have.
 1. On the page of your pull request, click `Check the season` if it has a red mark. You see a log. Near its end, each `Problem` names the file, the line and what to do.
 2. Go back to the simulator. You see your draft.
 3. Fix your pattern there. You see the result on the strip.
-4. Copy the whole pattern again, as in steps 4 to 6 of [Hand it in](#hand-it-in). Nothing changes on the page.
+4. Click **Copy pattern**. You see `Copied.` If you don't, copy it by hand, as in step 4 of [Hand it in](#hand-it-in).
 5. On the page of your pull request, click **Files changed**. You see your file.
 6. Click the button with three dots next to the file's name. You see a menu.
 7. Click **Edit file**. The editor opens.

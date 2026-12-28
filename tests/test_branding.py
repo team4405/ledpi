@@ -70,7 +70,11 @@ class BrandingTest(SimulatorPageTest):
                 in_header = self.style(header, "backgroundColor")
                 backgrounds.add(behind)
 
+                chosen, other = self.page.locator("#modes label").all()
                 for text, back in [
+                    (chosen, self.style(chosen, "backgroundColor")),
+                    (other, self.style(other, "backgroundColor")),
+                    (self.page.locator("#editor-note"), behind),
                     (link, behind),
                     (warning.get_by_role("link"), self.style(warning, "backgroundColor")),
                     (header.get_by_role("paragraph"), in_header),
@@ -79,11 +83,13 @@ class BrandingTest(SimulatorPageTest):
                 self.assertEqual(self.style(button, "outlineStyle"), "solid")
                 line = self.style(header, "borderBottomColor")
                 for control, back in [
+                    (self.style(chosen, "backgroundColor"), self.style(other, "backgroundColor")),
+                    (self.style(self.editor, "borderTopColor"), behind),
                     (line, in_header),
                     (line, behind),
                     (self.style(button, "borderTopColor"), behind),
                     (self.style(button, "outlineColor"), behind),
-                    (self.style(self.page.get_by_role("radio").first, "accentColor"), behind),
+                    (self.style(self.page.get_by_role("radio", name="Red"), "accentColor"), behind),
                 ]:
                     self.expect_contrast(FOR_CONTROLS, control, back)
         self.assertEqual(len(backgrounds), 2)
