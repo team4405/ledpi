@@ -89,7 +89,7 @@ class BrandingTest(SimulatorPageTest):
                     (line, behind),
                     (self.style(button, "borderTopColor"), behind),
                     (self.style(button, "outlineColor"), behind),
-                    (self.style(self.page.get_by_role("radio").first, "accentColor"), behind),
+                    (self.style(self.page.get_by_role("radio", name="Red"), "accentColor"), behind),
                 ]:
                     self.expect_contrast(FOR_CONTROLS, control, back)
         self.assertEqual(len(backgrounds), 2)

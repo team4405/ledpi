@@ -103,7 +103,7 @@
         <section aria-labelledby="strip-title">
           <div class="title">
             <h2 id="strip-title">Strip</h2>
-            <p id="current"></p>
+            <span id="current"></span>
           </div>
           <div class="robot"><div id="strip"></div></div>
           <p id="brightness-note" class="note"></p>
@@ -190,9 +190,11 @@
             <button type="button" id="copy" disabled>Copy pattern</button>
             <button type="button" id="download" disabled>Download</button>
             <button type="button" id="reset" hidden>Go back to the repo's version</button>
-            <span id="copy-status" role="status"></span>
           </div>
-          <p id="editor-note" class="note"></p>
+          <p class="note">
+            <span id="editor-note"></span>
+            <span id="copy-status" role="status"></span>
+          </p>
 
           <h3>Hand in your pattern</h3>
           <p>Your team gets your pattern only after you hand it in.</p>
@@ -251,7 +253,7 @@
           already starts with four. If your own lines in <code>draw</code> start with more or
           fewer, move the example's lines to match.
         </p>
-        <div class="rows">
+        <div class="groups">
           <div>
             <h3>Strip helpers</h3>
             <details>

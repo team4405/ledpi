@@ -547,6 +547,44 @@ for name in sorted(sys.stdlib_module_names - {"antigravity", "this"}):
         self.choose("The mode's pattern")
         self.expect_strip([GREEN] * 8)
 
+    def test_a_stuck_pattern_is_not_blamed_on_the_mode_that_is_open_by_then(self):
+        self.page.add_init_script(
+            """
+            const send = Worker.prototype.postMessage;
+            Worker.prototype.postMessage = function (data) {
+                window.askedSource = data.request.source;
+                send.call(this, data);
+            };
+            """
+        )
+        self.open_simulator()
+        self.edit("def draw", "while True: pass\ndef draw")
+        self.page.wait_for_function("window.askedSource?.includes('while True')")
+
+        self.choose("TELEOP")
+
+        expect(self.message).to_have_text("Python stopped. Starting it again.", timeout=15_000)
+        expect(self.mistake).to_be_empty()
+        self.expect_strip([RED] * 8, timeout=START_TIMEOUT / 1000)
+        expect(self.message).to_be_empty()
+        self.choose("AIMING")
+        expect(self.mistake).to_contain_text("The AIMING pattern took too long.")
+
+    def test_a_mistake_goes_away_with_its_mode_even_while_python_starts_again(self):
+        self.open_simulator()
+        starts = []
+        self.context.route("**/worker.js", starts.append)  # Python waits until the test goes on.
+        self.edit("def draw", "while True: pass\ndef draw")
+        expect(self.mistake).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
+
+        self.choose("TELEOP")
+
+        expect(self.mistake).to_be_empty()
+        self.assertEqual(self.strip(), [DARK] * 8)
+        self.assertEqual(len(starts), 1)
+        starts[0].continue_()
+        self.expect_strip([RED] * 8, timeout=START_TIMEOUT / 1000)
+
     def test_a_missing_file_shows_a_message(self):
         self.page.context.route("**/engine/engine.py", lambda route: route.fulfill(status=404))
 

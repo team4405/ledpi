@@ -15,6 +15,7 @@ from tests.simulator_page import (
     CLIPBOARD,
     GREEN,
     REPO,
+    SLOW_CLIPBOARD,
     START_TIMEOUT,
     SimulatorPageTest,
 )
@@ -44,15 +45,6 @@ def find_helpers(drawable):
         for name, helper in getmembers(drawable, callable)
         if not name.startswith("_")
     }
-
-
-# Each copy waits until the test ends it.
-SLOW_CLIPBOARD = """
-window.copies = [];
-navigator.clipboard.writeText = () => new Promise((finish, fail) => {
-    copies.push({ finish, fail });
-});
-"""
 
 
 class GlossaryTest(SimulatorPageTest):
@@ -97,6 +89,20 @@ class GlossaryTest(SimulatorPageTest):
         for drawable in (Strip, Section):
             with self.subTest(drawable=drawable.__name__):
                 self.assertEqual(found, find_helpers(drawable))
+
+    def test_the_helpers_and_the_rest_are_in_two_groups_with_names(self):
+        self.open_simulator()
+        for title, wanted in [
+            ("Strip helpers", find_helpers(Strip).keys()),
+            ("Parts of a pattern", OTHER_ROWS),
+        ]:
+            with self.subTest(group=title):
+                heading = self.page.get_by_role("heading", name=title, exact=True)
+                group = self.page.locator(".groups > div").filter(has=heading)
+
+                found = group.locator("summary > :first-child").all_inner_texts()
+
+                self.assertEqual(sorted(found), sorted(wanted))
 
     def test_the_table_in_the_readme_has_every_helper_with_its_options_and_normal_values(self):
         readme = (REPO / "README.md").read_text(encoding="utf-8")

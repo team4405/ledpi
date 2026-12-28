@@ -12,6 +12,7 @@ from tests.simulator_page import (
     PATTERN,
     RED,
     REPO,
+    SLOW_CLIPBOARD,
     START_TIMEOUT,
     SimulatorPageTest,
 )
@@ -101,14 +102,52 @@ class DraftTest(SimulatorPageTest):
 
     def test_a_copy_of_the_pattern_that_fails_says_what_to_do(self):
         self.context.add_init_script(CLIPBOARD)
-        self.context.add_init_script(
-            "navigator.clipboard.writeText = async () => { throw new Error('Not allowed.'); };"
-        )
         self.open_simulator()
+        self.page.evaluate(
+            """() => {
+                navigator.clipboard.writeText = async () => { throw new Error("Not allowed."); };
+            }"""
+        )
 
         self.page.get_by_role("button", name="Copy pattern").click()
 
         expect(self.page.get_by_text("Select the whole pattern and copy it")).to_be_visible()
+
+    def test_a_slow_copy_says_nothing_after_the_pattern_changes(self):
+        self.context.add_init_script(CLIPBOARD)
+        self.open_simulator()
+        for change in [
+            lambda: self.edit("(0, 255, 0)", "(255, 0, 0)"),
+            lambda: self.choose("TELEOP"),
+        ]:
+            self.page.evaluate(f"() => {{ {SLOW_CLIPBOARD} }}")
+            self.page.get_by_role("button", name="Copy pattern").click()
+            change()
+
+            self.page.evaluate(  # The page has handled it when the timer ends.
+                """async () => {
+                    copies[0].finish();
+                    await new Promise((done) => setTimeout(done));
+                }"""
+            )
+
+            expect(self.page.locator("#copy-status")).to_be_empty()
+
+    def test_copying_moves_nothing(self):
+        self.context.add_init_script(CLIPBOARD)
+        for width in [1280, 320]:
+            with self.subTest(width=width):
+                self.page.set_viewport_size({"width": width, "height": 800})
+                self.open_simulator()
+                self.edit("(0, 255, 0)", "(255, 0, 0)")
+                link = self.page.get_by_role("link", name="on GitHub")
+                before = self.find_place(link)
+
+                self.page.get_by_role("button", name="Copy pattern").click()
+
+                expect(self.page.get_by_text("Copied.")).to_be_visible()
+                self.assertEqual(self.find_place(link), before)
+                self.delete_draft()
 
     def test_there_is_no_copy_pattern_button_if_the_browser_cannot_copy(self):
         self.context.add_init_script(

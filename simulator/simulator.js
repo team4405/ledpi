@@ -19,6 +19,8 @@ const SHOWS = {
   "section-test": { source: null, sectionTest: true },
 };
 
+const RESTARTING = "Python stopped. Starting it again.";
+
 const modes = document.querySelector("#modes");
 const alliances = document.querySelector("#alliances");
 const shows = document.querySelector("#shows");
@@ -171,13 +173,15 @@ async function showFrames(python, readEditor, { paint, showCurrent }) {
     }
     if (answer.stopped && choice.source === null) {
       showMistake(); // No pattern was running.
-      showMessage("Python stopped. Starting it again.");
+      showMessage(RESTARTING);
       python = await startPython();
       continue;
     }
     if (answer.stopped) {
       mistake = explainStop(choice.mode, answer);
-      showMistake(mistake);
+      // Another mode's pattern can be in the editor by now. This one isn't its mistake.
+      if (readEditor().mode === choice.mode) showMistake(mistake);
+      else showMessage(RESTARTING);
       python = await startPython();
       await python.giveUp(choice.mode, choice.source);
       continue;
@@ -201,6 +205,8 @@ async function run() {
   buildModes(patterns);
   showSectionExample(layout);
   const patternEditor = startEditor(patterns, modes);
+  // The next frame can take a while, if Python is starting again.
+  modes.addEventListener("change", () => showMistake());
   if (ON_LAPTOP) {
     followFiles(patterns.map(({ path }) => path), patternEditor.setRepoVersion).catch(() => {
       filesWarning.textContent =

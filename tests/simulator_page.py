@@ -50,6 +50,14 @@ Object.defineProperty(navigator, "clipboard", {
 });
 """
 
+# Each copy waits until the test ends it.
+SLOW_CLIPBOARD = """
+window.copies = [];
+navigator.clipboard.writeText = () => new Promise((finish, fail) => {
+    copies.push({ finish, fail });
+});
+"""
+
 
 def read_color(text):
     """Return the browser's text for a color, such as "rgb(0, 127, 0)", as three numbers."""
