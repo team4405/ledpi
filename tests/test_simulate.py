@@ -124,6 +124,7 @@ class SimulateTest(SimulatorPageTest):
         reached = "fetch('https://github.com/').then(() => true, () => false)"
         self.assertFalse(self.page.evaluate(reached), "The network is still on.")
 
+        self.expect_logo()
         self.check_keeping_and_handing_in()
 
         elsewhere = [url for url in self.requests if not url.startswith((self.site, "data:"))]

@@ -1,5 +1,10 @@
 :root {
   color-scheme: light dark;
+  /* The team's colors. The logo is in branding/, and the team's name is in index.html. A dark
+     page needs lighter ones: 3:1 for borders and controls, and 4.5:1 for links. */
+  --team: light-dark(#7a3993, #9f57ba);
+  --team-link: light-dark(#7a3993, #c79bd8);
+  --header: light-dark(#f5f6f8, #23232a);
   --text: light-dark(#1b1b1f, #ececf0);
   --page: light-dark(#ffffff, #18181c);
   --line: light-dark(#76767f, #8d8d98);
@@ -18,12 +23,38 @@ body {
   background: var(--page);
   color: var(--text);
   font: 1rem/1.5 system-ui, sans-serif;
+  accent-color: var(--team);
 }
 
-main {
+a {
+  color: var(--team-link);
+}
+
+header {
+  border-block-end: 0.1875rem solid var(--team);
+  background: var(--header);
+}
+
+:is(header > div, main) {
   max-inline-size: 75rem;
   margin-inline: auto;
   padding: 1rem;
+}
+
+header > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+  padding-block: 0.5rem;
+}
+
+header :is(h1, p) {
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.75rem;
 }
 
 .controls {
@@ -242,7 +273,7 @@ textarea {
 button {
   min-block-size: 2.5rem;
   padding: 0.25rem 1rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--team);
   border-radius: 0.25rem;
   background: var(--page);
   color: var(--text);
@@ -268,6 +299,6 @@ dialog h2 {
 }
 
 :is(a, button, input, summary, textarea):focus-visible {
-  outline: 3px solid #4c8dff;
+  outline: 3px solid var(--team-link);
   outline-offset: 2px;
 }
