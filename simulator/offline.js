@@ -38,5 +38,11 @@ export async function keepForOffline(files) {
 
   const loaded = performance.getEntriesByType("resource").map(({ name }) => name);
   const own = loaded.filter((address) => address.startsWith(location.origin));
-  active.postMessage([...new Set([...own, ...files])]);
+  // The page doesn't wait for the logo and the tab's icon, so they can still be on their way.
+  const pictures = [...document.querySelectorAll("header use, link[rel=icon]")].map(
+    (element) => new URL(element.getAttribute("href"), location.href).href,
+  );
+  // Without the part after "#", so that no file is in the list twice.
+  const addresses = [...own, ...pictures, ...files].map((address) => address.split("#")[0]);
+  active.postMessage([...new Set(addresses)]);
 }

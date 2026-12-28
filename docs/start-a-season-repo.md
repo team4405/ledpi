@@ -89,6 +89,8 @@ From here on, you work on a laptop.
 
 The first one makes the simulator's link open the right page on GitHub. The next three are for the commands that set up an LED Pi.
 
+Are you from another team? Then also put in [your own logo, names and colors](../README.md#license).
+
 Leave `LICENSE` as it is, with its year. The license says that this notice has to stay with the code. The guides still name the starter, and that is right.
 
 ## Say who approves what

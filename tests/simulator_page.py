@@ -149,11 +149,15 @@ class SimulatorPageTest(unittest.TestCase):
         return [read_color(color) for color in found]
 
     def expect_logo(self):
-        """Wait for the logo in the header. Without its file, the drawing in it has no size."""
+        """Wait until the header shows the whole logo. Without its file, it has no size."""
         logo = self.page.get_by_role("banner").get_by_role("img", name=re.compile("."))
         expect(logo).to_be_visible()  # It has a name, but another team has another one.
         self.page.wait_for_function(
-            "logo => logo.querySelector('use').getBBox().width > 0",
+            """logo => {
+                const { x, y, width, height } = logo.querySelector("use").getBBox();
+                const fits = x >= 0 && y >= 0 && x + width <= 40 && y + height <= 40;
+                return fits && Math.max(width, height) > 20;
+            }""",
             arg=logo.element_handle(),
             timeout=5000,
         )

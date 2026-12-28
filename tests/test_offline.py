@@ -161,6 +161,21 @@ class HostedPageTest(SimulatorPageTest):
         expect(self.page.get_by_text('strip["ring"].fill(')).to_be_visible()
         self.check_keeping_and_handing_in()
 
+    def test_the_kept_copy_has_the_logo_even_if_it_was_slow(self):
+        self.open_simulator()
+        self.wait_until_kept()
+        self.page.evaluate("caches.delete('simulator')")
+        # The page's own request for it never gets an answer. The service worker's does.
+        self.page.route("**/logo.svg", lambda route: None)
+        self.page.reload(wait_until="commit")
+        self.wait_until_kept()
+        self.turn_network_off()
+
+        self.reopen_simulator()
+
+        expect(self.kept_copy_warning).to_be_visible()
+        self.expect_logo()
+
     def test_a_host_that_does_not_help_is_the_same_as_no_network(self):
         self.open_simulator()
         self.wait_until_kept()

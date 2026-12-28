@@ -40,7 +40,8 @@ class FileHandler(SimpleHTTPRequestHandler):
 
     protocol_version = "HTTP/1.1"  # Use a connection again, because the page asks often.
 
-    # Some Windows computers have the wrong type for these, and then the page can't start.
+    # Some Windows computers have the wrong type for these. Then the page can't start, or
+    # it has no logo.
     extensions_map = {
         **SimpleHTTPRequestHandler.extensions_map,
         ".css": "text/css",
@@ -48,6 +49,7 @@ class FileHandler(SimpleHTTPRequestHandler):
         ".js": "text/javascript",
         ".json": "application/json",
         ".mjs": "text/javascript",
+        ".svg": "image/svg+xml",
         ".wasm": "application/wasm",
     }
 

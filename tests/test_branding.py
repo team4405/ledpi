@@ -6,7 +6,7 @@ from urllib.parse import urljoin
 
 from playwright.sync_api import expect
 
-from tests.simulator_page import SimulatorPageTest
+from tests.simulator_page import SimulatorPageTest, read_color
 
 # The least contrast that WCAG 2.2 AA allows.
 FOR_TEXT = 4.5
@@ -17,8 +17,7 @@ def find_contrast(one, other):
     """Return the contrast of two colors, such as "rgb(0, 127, 0)", as WCAG counts it."""
 
     def find_light(color):
-        parts = [int(part) / 255 for part in re.findall(r"\d+", color)]
-        assert len(parts) == 3, f"{color} isn't a solid color."
+        parts = [part / 255 for part in read_color(color)]
         red, green, blue = [
             part / 12.92 if part <= 0.04045 else ((part + 0.055) / 1.055) ** 2.4 for part in parts
         ]
@@ -46,16 +45,15 @@ class BrandingTest(SimulatorPageTest):
 
     def test_the_icon_of_the_browser_tab_is_a_file_in_the_repo(self):
         self.open_simulator()
-        address = self.page.locator("link[rel=icon]").get_attribute("href")
+        icon = self.page.locator("link[rel=icon]").get_attribute("href")
+        address = urljoin(self.page.url, icon)
 
-        answer = self.context.request.get(urljoin(self.page.url, address))
-
-        self.assertTrue(answer.ok, address)
-        self.assertEqual(answer.headers["content-type"], "image/svg+xml")
+        self.assertTrue(address.startswith(self.site), address)
+        self.assertTrue(self.context.request.get(address).ok, address)
 
     def test_the_teams_colors_are_easy_to_see_in_light_and_dark_mode(self):
         self.open_simulator()
-        page = self.page.locator("body")
+        body = self.page.locator("body")
         header = self.page.get_by_role("banner")
         link = self.page.locator("#github")
         warning = self.page.locator("#kept-copy-warning")
@@ -68,23 +66,26 @@ class BrandingTest(SimulatorPageTest):
         for scheme in ["light", "dark"]:
             with self.subTest(scheme=scheme):
                 self.page.emulate_media(color_scheme=scheme)
-                behind = self.style(page, "backgroundColor")
+                behind = self.style(body, "backgroundColor")
+                in_header = self.style(header, "backgroundColor")
                 backgrounds.add(behind)
 
                 for text, back in [
                     (link, behind),
                     (warning.get_by_role("link"), self.style(warning, "backgroundColor")),
-                    (header.get_by_role("paragraph"), self.style(header, "backgroundColor")),
+                    (header.get_by_role("paragraph"), in_header),
                 ]:
                     self.expect_contrast(FOR_TEXT, self.style(text, "color"), back)
                 self.assertEqual(self.style(button, "outlineStyle"), "solid")
-                for control in [
-                    self.style(header, "borderBottomColor"),
-                    self.style(button, "borderTopColor"),
-                    self.style(button, "outlineColor"),
-                    self.style(self.page.get_by_role("radio").first, "accentColor"),
+                line = self.style(header, "borderBottomColor")
+                for control, back in [
+                    (line, in_header),
+                    (line, behind),
+                    (self.style(button, "borderTopColor"), behind),
+                    (self.style(button, "outlineColor"), behind),
+                    (self.style(self.page.get_by_role("radio").first, "accentColor"), behind),
                 ]:
-                    self.expect_contrast(FOR_CONTROLS, control, behind)
+                    self.expect_contrast(FOR_CONTROLS, control, back)
         self.assertEqual(len(backgrounds), 2)
 
 
