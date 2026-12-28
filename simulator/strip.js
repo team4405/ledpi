@@ -61,6 +61,7 @@ export function drawStrip(drawing, layout) {
   const width = right - left + largest;
   const height = high - low + largest;
   drawing.style.aspectRatio = `${width} / ${height}`;
+  drawing.style.setProperty("--ratio", width / height); // The stylesheet limits its height.
 
   const put = (element, [x, y]) => {
     element.style.left = `${(100 * (x - left + largest / 2)) / width}%`;

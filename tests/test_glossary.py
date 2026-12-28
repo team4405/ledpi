@@ -1,4 +1,4 @@
-"""Tests for the glossary under the editor. They try its examples in a real browser."""
+"""Tests for the glossary under the strip and the editor. They try its examples in a real browser."""
 
 import re
 import unittest
@@ -10,7 +10,14 @@ from engine.strip import Section, Strip
 from season_check import check_season
 from season_check.java_file import JAVA_FILE
 from tests.seasons import write_season
-from tests.simulator_page import BLUE, GREEN, REPO, START_TIMEOUT, SimulatorPageTest
+from tests.simulator_page import (
+    BLUE,
+    CLIPBOARD,
+    GREEN,
+    REPO,
+    START_TIMEOUT,
+    SimulatorPageTest,
+)
 
 # The rows that aren't about a helper.
 OTHER_ROWS = {"strip", "alliance", "time", "Colors"}
@@ -38,14 +45,6 @@ def find_helpers(drawable):
         if not name.startswith("_")
     }
 
-
-# Takes the place of the computer's own clipboard, which the tests must not need or change.
-CLIPBOARD = """
-Object.defineProperty(navigator, "clipboard", {
-    value: { writeText: async (text) => { window.copied = text; } },
-    configurable: true,
-});
-"""
 
 # Each copy waits until the test ends it.
 SLOW_CLIPBOARD = """
@@ -125,7 +124,7 @@ class GlossaryTest(SimulatorPageTest):
                     arg="rgb({}, {}, {})".format(*DARK_BLUE),
                     timeout=5000,
                 )
-                expect(self.message).to_be_empty()
+                expect(self.mistake).to_be_empty()
                 expect(self.limit_message).to_be_empty()
 
     def test_the_check_finds_nothing_wrong_with_the_examples(self):
@@ -172,7 +171,7 @@ class GlossaryTest(SimulatorPageTest):
 
                 self.expect_copied(row)
                 expect(self.editor).to_have_value(draft)
-                expect(reset).to_be_enabled(enabled=draft != PATTERN)  # Only with a draft.
+                expect(reset).to_be_visible(visible=draft != PATTERN)  # Only with a draft.
         self.reopen_simulator()
         expect(self.editor).to_have_value(draft)
 

@@ -42,6 +42,14 @@ GREEN = (0, 127, 0)
 RED = (127, 0, 0)
 BLUE = (0, 0, 127)
 
+# Takes the place of the computer's own clipboard, which the tests must not need or change.
+CLIPBOARD = """
+Object.defineProperty(navigator, "clipboard", {
+    value: { writeText: async (text) => { window.copied = text; } },
+    configurable: true,
+});
+"""
+
 
 def read_color(text):
     """Return the browser's text for a color, such as "rgb(0, 127, 0)", as three numbers."""
@@ -97,6 +105,7 @@ class SimulatorPageTest(unittest.TestCase):
         # Each one needs the role, so that screen readers read it when it changes.
         status = page.get_by_role("status")
         self.message = status.and_(page.locator("#message"))
+        self.mistake = status.and_(page.locator("#mistake"))
         self.limit_message = status.and_(page.locator("#limit-message"))
         self.draft_warning = status.and_(page.locator("#draft-warning"))
 
@@ -147,6 +156,11 @@ class SimulatorPageTest(unittest.TestCase):
             "leds => leds.map(led => getComputedStyle(led).backgroundColor)"
         )
         return [read_color(color) for color in found]
+
+    def find_place(self, element):
+        """Return the element's place on the whole page, even if the page has scrolled."""
+        box = element.bounding_box()
+        return {**box, "y": box["y"] + self.page.evaluate("scrollY")}
 
     def expect_logo(self):
         """Wait until the header shows the whole logo. Without its file, it has no size."""
@@ -216,10 +230,10 @@ class SimulatorPageTest(unittest.TestCase):
 
         # Python has to load again after this one.
         self.edit("def draw", "while True: pass\ndef draw")
-        expect(self.message).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
+        expect(self.mistake).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
         self.expect_strip([RED] * 8, timeout=START_TIMEOUT / 1000)
 
         self.delete_draft()
         expect(self.editor).to_have_value(PATTERN)
         self.expect_strip([GREEN] * 8, timeout=START_TIMEOUT / 1000)
-        expect(self.message).to_be_empty()
+        expect(self.mistake).to_be_empty()

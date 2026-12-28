@@ -140,9 +140,9 @@ class HostedPageTest(SimulatorPageTest):
     def make_python_stuck(self):
         """Give the pattern an endless loop, so that Python has to load again. Then fix it."""
         self.edit("def draw", "while True: pass\ndef draw")
-        expect(self.message).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
+        expect(self.mistake).to_contain_text("The AIMING pattern took too long.", timeout=15_000)
         self.edit("while True: pass\n", "")
-        expect(self.message).to_be_empty(timeout=START_TIMEOUT)
+        expect(self.mistake).to_be_empty(timeout=START_TIMEOUT)
 
     def test_the_page_opens_again_with_the_network_off(self):
         self.open_simulator()

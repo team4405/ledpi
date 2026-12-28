@@ -100,7 +100,7 @@ class FirstPatternTest(SimulatorPageTest):
         self.editor = self.page.get_by_label("Pattern for TELEOP")
 
         self.editor.fill("")
-        expect(self.message).to_contain_text("mistake", timeout=5000)
+        expect(self.mistake).to_contain_text("mistake", timeout=5000)
         self.editor.fill(find_code("first-pattern.md", "Copy this into the empty box"))
 
         self.page.wait_for_function(  # The ring has 3 LEDs, and it fades.
@@ -109,7 +109,7 @@ class FirstPatternTest(SimulatorPageTest):
             timeout=5000,
         )
         self.assertEqual(self.strip()[3:], [BLUE] * 5)
-        expect(self.message).to_be_empty()
+        expect(self.mistake).to_be_empty()
 
         self.edit("time)\n", "time\n")  # Only the last line ends like this.
 
@@ -118,10 +118,10 @@ class FirstPatternTest(SimulatorPageTest):
             "A bracket on this line is never closed.",
         ]:
             self.assertIn(f"`{quote}`", guide)
-            expect(self.message).to_contain_text(quote, timeout=5000)
+            expect(self.mistake).to_contain_text(quote, timeout=5000)
         self.expect_strip([BLUE] * 8)
         self.edit("time\n", "time)\n")
-        expect(self.message).to_be_empty(timeout=5000)
+        expect(self.mistake).to_be_empty(timeout=5000)
 
         link = self.page.get_by_role("link", name="on GitHub").inner_text()
         self.assertIn(f"**{link}**", guide)

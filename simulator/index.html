@@ -46,9 +46,9 @@
       </div>
     </header>
     <main>
-      <p>Pick a mode, change its pattern and watch the strip.</p>
       <details>
-        <summary>Getting started</summary>
+        <summary><strong>Getting started</strong>: pick a mode, change its pattern and watch the
+          strip</summary>
         <p>
           A <strong>mode</strong> is one thing that the robot is doing or needs to tell people. The
           robot code picks one at a time. A <strong>pattern</strong> is the drawing for one mode. It
@@ -62,7 +62,8 @@
           </li>
           <li>Pick a mode whose pattern you haven't changed yet.</li>
           <li>
-            In the box under <strong>Pattern</strong>, replace everything with this:
+            In the box under <strong>Pattern for</strong> and the mode's name, replace everything
+            with this:
             <pre>def draw(strip, alliance, time):
     strip.fill((120, 0, 120))</pre>
             The whole strip turns purple.
@@ -94,27 +95,35 @@
       </div>
       <noscript><p>The simulator needs JavaScript. Turn it on and reload the page.</p></noscript>
 
-      <div class="controls">
-        <fieldset id="modes">
-          <legend>Mode</legend>
-        </fieldset>
-        <fieldset id="alliances">
-          <legend>Alliance</legend>
-          <label><input type="radio" name="alliance" value="red" checked> Red</label>
-          <label><input type="radio" name="alliance" value="blue"> Blue</label>
-          <label><input type="radio" name="alliance" value=""> Unknown</label>
-        </fieldset>
-        <fieldset id="shows">
-          <legend>Show</legend>
-          <label><input type="radio" name="show" value="pattern" checked> The mode's pattern</label>
-          <label><input type="radio" name="show" value="disconnected"> Robot disconnected</label>
-          <label><input type="radio" name="show" value="unknown"> Unknown mode</label>
-          <label><input type="radio" name="show" value="section-test"> Section test</label>
-        </fieldset>
-        <div>
-          <p>Use Alliance and Show to see what else the strip can show.</p>
+      <fieldset id="modes">
+        <legend>Mode</legend>
+      </fieldset>
+
+      <div class="columns">
+        <section aria-labelledby="strip-title">
+          <div class="title">
+            <h2 id="strip-title">Strip</h2>
+            <p id="current"></p>
+          </div>
+          <div class="robot"><div id="strip"></div></div>
+          <p id="brightness-note" class="note"></p>
+          <div class="controls">
+            <fieldset id="alliances">
+              <legend>Alliance</legend>
+              <label><input type="radio" name="alliance" value="red" checked> Red</label>
+              <label><input type="radio" name="alliance" value="blue"> Blue</label>
+              <label><input type="radio" name="alliance" value=""> Unknown</label>
+            </fieldset>
+            <fieldset id="shows">
+              <legend>Show</legend>
+              <label><input type="radio" name="show" value="pattern" checked> The mode's pattern</label>
+              <label><input type="radio" name="show" value="disconnected"> Robot disconnected</label>
+              <label><input type="radio" name="show" value="unknown"> Unknown mode</label>
+              <label><input type="radio" name="show" value="section-test"> Section test</label>
+            </fieldset>
+          </div>
           <details>
-            <summary>Alliance and Show</summary>
+            <summary><strong>Alliance and Show</strong>: what else the strip can show</summary>
             <ul>
               <li>
                 <strong>Unknown</strong> alliance: the robot doesn't know its alliance yet. The
@@ -135,19 +144,9 @@
             </ul>
             <p>The last three are <strong>built-in patterns</strong>, so you don't write them.</p>
           </details>
-        </div>
-      </div>
-
-      <div class="columns">
-        <section aria-labelledby="strip-title">
-          <h2 id="strip-title">Strip</h2>
-          <p id="current"></p>
-          <p id="limit-message" class="warning" role="status"></p>
-          <div class="robot"><div id="strip"></div></div>
-          <p id="brightness-note"></p>
-          <p>The limits on current and flashing keep people and hardware safe.</p>
           <details>
-            <summary>Current and flashing</summary>
+            <summary><strong>Current and flashing</strong>: limits that keep people and hardware
+              safe</summary>
             <p>
               The <strong>estimated current</strong> is about how much current the strip uses, in
               amps (A). More lit LEDs and brighter colors use more. The limit is 2 A. If a pattern
@@ -177,28 +176,84 @@
           </details>
         </section>
 
-        <section aria-labelledby="pattern-title">
-          <h2 id="pattern-title">Pattern</h2>
-          <label id="editor-label" for="editor">Pattern</label>
+        <section aria-label="Pattern">
+          <div class="title">
+            <h2><label id="editor-label" for="editor">Pattern</label></h2>
+          </div>
           <textarea id="editor" rows="18" wrap="off" spellcheck="false" autocapitalize="off"
             autocomplete="off" aria-describedby="editor-note" disabled></textarea>
+          <div id="mistake" class="mistake" role="status"></div>
+          <p id="limit-message" class="warning" role="status"></p>
           <p id="draft-warning" class="warning" role="status"></p>
           <p id="files-warning" class="warning" role="status"></p>
-          <p id="editor-note"></p>
           <div class="actions">
+            <button type="button" id="copy" disabled>Copy pattern</button>
             <button type="button" id="download" disabled>Download</button>
-            <a id="github" target="_blank" rel="noopener"></a>
-            <button type="button" id="reset" disabled>Go back to the repo's version</button>
+            <button type="button" id="reset" hidden>Go back to the repo's version</button>
+            <span id="copy-status" role="status"></span>
           </div>
+          <p id="editor-note" class="note"></p>
 
-          <section aria-labelledby="glossary-title" class="glossary">
-            <h3 id="glossary-title">What you can use in a pattern</h3>
+          <h3>Hand in your pattern</h3>
+          <p>Your team gets your pattern only after you hand it in.</p>
+          <p><a id="github" target="_blank" rel="noopener"></a></p>
+          <details>
+            <summary><strong>Drafts and handing in</strong>: every step</summary>
             <p>
-              Each row has an example to copy. Start a new, empty line at the end of
-              <code>draw</code>, and paste the example there. Don't add spaces, because the example
-              already starts with four. If your own lines in <code>draw</code> start with more or
-              fewer, move the example's lines to match.
+              A <strong>draft</strong> is your own version of a pattern. It stays in this browser,
+              on this computer, until the repo has the same text or you delete it. The
+              <strong>repo</strong> is where your team keeps its code. A private window doesn't keep
+              drafts, and clearing your browsing data deletes them.
             </p>
+            <ul>
+              <li>
+                <strong>Download</strong> saves the pattern as a file on this computer. It doesn't
+                hand it in.
+              </li>
+              <li>
+                <strong>Go back to the repo's version</strong> deletes your draft and shows the
+                pattern from the repo. It asks you first.
+              </li>
+            </ul>
+            <p>To hand in a pattern, you need internet and a GitHub account:</p>
+            <ol>
+              <li>Click <strong>Copy pattern</strong>, or copy the whole pattern by hand.</li>
+              <li>Under the pattern, click the link that opens its file on GitHub.</li>
+              <li>
+                Sign in, and click the pencil button above the file. If GitHub says that you need a
+                fork, click <strong>Fork this repository</strong>. A fork is your own copy of the
+                repo.
+              </li>
+              <li>Replace everything in the file with your pattern.</li>
+              <li>
+                Click <strong>Commit changes...</strong> and write what you changed. Everyone on the
+                internet can read it, so don't write names or your team's plans.
+              </li>
+              <li>
+                If it asks where to commit, pick the new branch. Then click
+                <strong>Propose changes</strong>.
+              </li>
+              <li>Create a pull request. A student lead or a mentor looks at it.</li>
+            </ol>
+            <p>
+              <a id="guide" target="_blank" rel="noopener">Your first pattern (needs internet, new
+              tab)</a> has every step.
+            </p>
+          </details>
+        </section>
+      </div>
+
+      <section aria-labelledby="glossary-title" class="glossary">
+        <h2 id="glossary-title">What you can use in a pattern</h2>
+        <p>
+          Each row has an example to copy. Start a new, empty line at the end of
+          <code>draw</code>, and paste the example there. Don't add spaces, because the example
+          already starts with four. If your own lines in <code>draw</code> start with more or
+          fewer, move the example's lines to match.
+        </p>
+        <div class="rows">
+          <div>
+            <h3>Strip helpers</h3>
             <details>
               <summary><code>fill</code>: gives every LED the same color</summary>
               <ul>
@@ -247,6 +302,9 @@
               <p>This is half as bright as normal:</p>
               <pre>    strip.rainbow(time, brightness=0.5)</pre>
             </details>
+          </div>
+          <div>
+            <h3>Parts of a pattern</h3>
             <details>
               <summary><code>strip</code>: the whole strip, or one section</summary>
               <p>
@@ -310,55 +368,9 @@
               <pre>    orange = (190, 65, 0)
     strip.fill(orange)</pre>
             </details>
-          </section>
-
-          <h3>Hand in your pattern</h3>
-          <p>Your team gets your pattern only after you hand it in.</p>
-          <details>
-            <summary>Drafts and handing in</summary>
-            <p>
-              A <strong>draft</strong> is your own version of a pattern. It stays in this browser,
-              on this computer, until the repo has the same text or you delete it. The
-              <strong>repo</strong> is where your team keeps its code. A private window doesn't keep
-              drafts, and clearing your browsing data deletes them.
-            </p>
-            <ul>
-              <li>
-                <strong>Download</strong> saves the pattern as a file on this computer. It doesn't
-                hand it in.
-              </li>
-              <li>
-                <strong>Go back to the repo's version</strong> deletes your draft and shows the
-                pattern from the repo. It asks you first.
-              </li>
-            </ul>
-            <p>To hand in a pattern, you need internet and a GitHub account:</p>
-            <ol>
-              <li>Copy your whole pattern.</li>
-              <li>Under the pattern, click the link that opens its file on GitHub.</li>
-              <li>
-                Sign in, and click the pencil button above the file. If GitHub says that you need a
-                fork, click <strong>Fork this repository</strong>. A fork is your own copy of the
-                repo.
-              </li>
-              <li>Replace everything in the file with your pattern.</li>
-              <li>
-                Click <strong>Commit changes...</strong> and write what you changed. Everyone on the
-                internet can read it, so don't write names or your team's plans.
-              </li>
-              <li>
-                If it asks where to commit, pick the new branch. Then click
-                <strong>Propose changes</strong>.
-              </li>
-              <li>Create a pull request. A student lead or a mentor looks at it.</li>
-            </ol>
-            <p>
-              <a id="guide" target="_blank" rel="noopener">Your first pattern (needs internet, new
-              tab)</a> has every step.
-            </p>
-          </details>
-        </section>
-      </div>
+          </div>
+        </div>
+      </section>
       <p id="offline-note" role="status"></p>
 
       <dialog id="reset-question" aria-labelledby="reset-title">
